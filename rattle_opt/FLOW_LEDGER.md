@@ -68,4 +68,125 @@
 
 ---
 
-## Step 2 & 3 — Rattle Proofs & Direct Native FFI (in progress)
+## Step 2 & 3 — Proved Rattle Kernels (`base/` & `opt/`) & Direct Native FFI
+
+### 2.1 Crate Structure & `dsp_core` Reuse
+- `rattle_opt/base/` (`abseil_b64_base`): `#![total]`, `#![targets("x86_64-linux")]` scalar RFC 4648 §4 (standard) and §5 (web-safe) block encode/decode kernels (`b64_encode_blocks_base`, `b64_encode_web_blocks_base`, `b64_decode_blocks_base`, `b64_decode_web_blocks_base`), reusing `@rattle_dsp_proofs//dsp_core` (`SwarCodec` specs/lemmas + `IntSimdLanes` `check_list_from`, `check_list_from_sound`, `get_elem_to_get_or`, `get_or_set_step`).
+- `rattle_opt/opt/` (`abseil_b64_opt`): `#![total]`, `#![targets("x86_64-linux")]` Muła-Lemire 128-bit SIMD (`u8x16` + `u32x4` via `ToBytes` zero-cost transmute, eliminating scalarized variable byte shifts) encode/decode kernels (`b64_encode_blocks_opt`, `b64_encode_web_blocks_opt`, `b64_decode_blocks_opt`, `b64_decode_web_blocks_opt`) reusing `dsp_core::{load_u8x16, store_u8x16}`, `SwarCodec`, `IntSimdLanes`, and `SimdLanes`, plus `opt/proofs/MulaLemire.antt` (exhaustive reflective proof over all 64 encode inputs and all 256 decode inputs for both RFC 4648 §4 and §5, plus `HasBytes 4 4` word/byte extraction lemmas).
+- `rattle_opt/src/lib.rt` (`abseil_b64_bridge` -> `libabseil_b64_rattle.so`): thin `#[unsafe(no_mangle)] pub extern "C"` FFI wrapper exposing all 8 functions (`abseil_b64_{encode,decode}{,_web}_blocks_{base,opt}`).
+
+### 2.2 Proof Verdict, Axiom Audit, `dup_scan`, Planted-Bug Check, and `objdump` Audit
+- Command:
+  ```bash
+  (cd rattle_opt && bazel test --jobs=2 --local_resources=memory=2048 \
+    --disk_cache="$HOME/.cache/rattle-bazel-disk-cache" --nocache_test_results \
+    @rattle_dsp_proofs//dsp_core:dsp_core_test //base:abseil_b64_base_test //opt:abseil_b64_opt_test \
+    && bazel build --jobs=2 --local_resources=memory=2048 \
+    --disk_cache="$HOME/.cache/rattle-bazel-disk-cache" //:abseil_b64_bridge //:libabseil_b64_rattle.so \
+    && bazel shutdown)
+  ```
+- Verdict: **3/3 test targets PASSED** (`dsp_core_test`, `abseil_b64_base_test`, `abseil_b64_opt_test`), **0 axioms / 0 `admit` / 0 `sorry`** across all `.antt` files in `rattle_opt/`.
+- `python3 /home/offlineartisan/rattle/docs/dsp/tools/dup_scan.py --min 2 --extra rattle_opt`: **0 duplicates of `dsp_core`**.
+- **Rattle planted-bug check:** mutated `K_ENC_STD_LUT[12]` from `237` (`-19`) to `236` in `rattle_opt/opt/src/lib.rt` -> `bazel test --nocache_test_results //opt:abseil_b64_opt_test` **FAILED (exit 1)** (`expected type check_range ml_enc_std_ok 64 ≡ true`); restored and re-verified green.
+- **`objdump -d` audit of `libabseil_b64_rattle.so`:**
+  - `b64_encode_blocks_opt`: `ud2=0`, `pshufb/vpshufb=4`, `vec_alu=19`
+  - `b64_encode_web_blocks_opt`: `ud2=0`, `pshufb/vpshufb=4`, `vec_alu=19`
+  - `b64_decode_blocks_opt`: `ud2=0`, `pshufb/vpshufb=4`, `vec_alu=11`
+  - `b64_decode_web_blocks_opt`: `ud2=0`, `pshufb/vpshufb=4`, `vec_alu=11`
+
+### 2.3 Direct Native FFI Parity & Benchmarks (`taskset -c 4`)
+- Harness: `rattle_opt/c_harness/test_rattle_ffi.cc` linked directly to `libabseil_b64_rattle.so` + Abseil static libraries.
+- Parity: **`FFI_PARITY_PASS`** — all 22 block sizes (`0..1024` blocks) + 24,576 standard + 24,576 web-safe byte-corruption cases matched `0`-byte diff between `rattle-base`, `rattle-opt`, and Abseil!
+- Initial `u8x16` variable-shift prototype inspection caught x86-64 scalarization via `objdump -d` (`0.50x`–`0.68x`); switching to `u32x4` uniform shifts via `ToBytes` (`from_le_bytes`/`to_le_bytes`) eliminated all scalarization:
+
+| Payload | `rattle-base` encode | `rattle-opt` encode (128-bit SIMD) | Speedup | `rattle-base` decode | `rattle-opt` decode (128-bit SIMD) | Speedup |
+|---|---:|---:|---:|---:|---:|---:|
+| 63 B (21 blk) | 33.1 ns (1.90 GB/s) | 18.3 ns (3.44 GB/s) | **1.81x** | 36.9 ns (2.27 GB/s) | 21.1 ns (3.98 GB/s) | **1.75x** |
+| 1023 B (341 blk) | 385.6 ns (2.65 GB/s) | 113.4 ns (9.02 GB/s) | **3.40x** | 486.2 ns (2.81 GB/s) | 132.2 ns (10.32 GB/s) | **3.68x** |
+| 16383 B (5461 blk) | 6066.7 ns (2.70 GB/s) | 1668.1 ns (9.82 GB/s) | **3.64x** | 7577.0 ns (2.88 GB/s) | 1939.9 ns (11.26 GB/s) | **3.91x** |
+| 65535 B (21845 blk) | 24086.5 ns (2.72 GB/s) | 6522.5 ns (10.05 GB/s) | **3.69x** | 30201.6 ns (2.89 GB/s) | 7691.8 ns (11.36 GB/s) | **3.93x** |
+
+---
+
+## Step 4 — Clean Native C++ SIMD Backport (`perf/simd-base64`, commit `57e9340e`)
+
+### 4.1 Scope & Diff Hygiene
+- Clean topic branch `perf/simd-base64` off `upstream/master` (`efcaa50a`), ZERO `rattle_opt/` / `.rt` / `.antt` leakage.
+- Touched files (4):
+  - `absl/strings/BUILD.bazel` (`+1` line: `"//absl/base:cpu_detect"`)
+  - `absl/strings/CMakeLists.txt` (`+1` line: `absl::base_cpu_detect`)
+  - `absl/strings/escaping.cc` (`+556/-6` lines: runtime-dispatched x86 AVX2 + SSSE3 Muła-Lemire kernels, AArch64 NEON `vld3q`/`vqtbl4q`/`vst4q` & `vld4q`/`vqtbl1q`/`vst3q` kernels, lock-free `ABSL_CONST_INIT std::atomic` dispatch using `absl::base_internal::GetCpuFeatures()`, and reference-capture fix `[..., &unbase64, ...]` in `Base64UnescapeInternal`)
+  - `absl/strings/escaping_test.cc` (`+140` lines: `SimdBoundariesAndAlphabets`, `SimdDecodeInvalidBytesAndCrossAlphabet`, `SimdDecodeWhitespaceAndPadding`)
+- `git clang-format --diff upstream/master`: clean (0 diffs).
+
+### 4.2 Multi-Target Verification Matrix
+All builds run with `-j2` and `-Werror`:
+
+| Target / Config | Compiler / Flags | Outcome | Notes |
+|---|---|---|---|
+| x86-64 Linux Release C++17 (static) | `g++ 16.2.1 -O3 -std=c++17 -Werror` | **PASS (31/31)** | Runtime AVX2/SSSE3 dispatch; all 5 oracle SHA-256 exact match |
+| x86-64 Linux Release C++17 (static) | `clang++ 23.1.5 -O3 -std=c++17 -Werror` | **PASS (31/31)** | Runtime AVX2/SSSE3 dispatch; all 5 oracle SHA-256 exact match |
+| x86-64 Linux ASan + UBSan | `clang++ 23.1.5 -fsanitize=address,undefined -fno-omit-frame-pointer -Werror` | **PASS (31/31)** | 0 leaks, 0 OOB reads/writes, 0 UB |
+| x86-64 Linux Debug C++20 | `g++ 16.2.1 -g -std=c++20 -Werror` | **PASS (32/32)** | Includes `Base64DeathTest.InPlaceUnescape` |
+| x86-64 Linux Shared Libs | `g++ 16.2.1 -O3 -DBUILD_SHARED_LIBS=ON -Werror` | **PASS (31/31)** | Clean shared linking with `libabsl_base_cpu_detect.so` |
+| x86-64 Pure Scalar Fallback | `g++ 16.2.1 -O3 -D__CUDA_ARCH__=800 -Werror` | **PASS (oracle 5/5 SHA-256)** | Verifies portable scalar path parity |
+| AArch64 NEON (`aarch64-linux-musl`) | `zig c++ 0.17.1 -target aarch64-linux-musl -O3 -Werror` | **PASS (run, emulated via `qemu-aarch64-static`, correctness only)** | 34 NEON `tbl`/`ld3`/`st4`/`ld4`/`st3` insns emitted; all 5 oracle SHA-256 exact match; no ARM speed claim |
+| WASM32 (`wasm32-wasi`) | `zig c++ 0.17.1 -target wasm32-wasi -O3 -Werror` | **PASS (compile-checked)** | Scalar fallback compiles cleanly |
+
+### 4.3 Native Planted-Bug Checks (All 5/5 Caught)
+1. `kEncStdOffsetLut` `-19 -> -18` (corrupts `'+'` encode): `absl_escaping_test` **FAIL (exit 1)**.
+2. `kEncWebOffsetLut` `32 -> 31` (corrupts `'_'` encode): `absl_escaping_test` **FAIL (exit 1)**.
+3. `kDecWebLoLut` `51 -> 0` (false-positive validation allowing `'/'` in web-safe SIMD): `absl_escaping_test` **FAIL (exit 1)**.
+4. `kDecStdRollLut` `19 -> 18` (misdecodes `'+'` in std SIMD): `absl_escaping_test` **FAIL (exit 1)**.
+5. NEON decode `special_delta` `33 -> 32`: `qemu-aarch64-static` oracle **FAIL** (`ORACLE ROUNDTRIP FAILURE at len=49`).
+
+### 4.4 Cost Audit (Stack, Object & Linked Binary Size)
+- Stack usage (`g++ 16.2.1 -O3 -std=c++17 -fstack-usage`):
+  - `Base64UnescapeInternal<std::string>`: **`656 B` -> `16 B`** (`+96 B` inner char* helper + `32 B` AVX2 = **`144 B` max total, `-512 B` (-78%)** from fixing by-value `unbase64` capture!).
+  - `Base64EncodeBlocksAvx2`, `Base64EncodeBlocksSsse3`, `Base64DecodeBlocksSsse3`: **`8 B` static** each.
+  - `Base64DecodeBlocksAvx2`: **`32 B` static**.
+  - `Base64EscapeInternal`: `32 B` -> `80 B` static.
+- Object size (`size escaping.o`): `text=27,793 -> 30,282 (+2,489 B)`, `data=8 -> 24 (+16 B)`, `bss=0 -> 0`.
+- Minimal linked executable calling `Base64Escape` + `Base64Unescape` (`size min_up min_new`): `text=157,591 -> 162,277 (+4,686 B, +2.97%)`, `data=1,680 -> 1,712 (+32 B)`, `bss=8 -> 48 (+40 B)` (includes `cpu_detect` + AVX2/SSSE3 kernels).
+
+### 4.5 Interleaved ABAB Pinned Benchmarks (`taskset -c 4`, AMD Ryzen 9 7900X3D)
+All arms verified identical 5/5 SHA-256 oracle digests. Default baseline x86-64 builds (no `-march=native`, runtime dispatch to AVX2/SSSE3):
+
+**GCC 16.2.1 `-O3 -std=c++17` (default x86-64, ABAB pair A1/A2 vs B1/B2):**
+
+| Workload | Upstream A1 / A2 | Native Backport B1 / B2 | Throughput (Backport) | Speedup (conservative / peak) |
+|---|---:|---:|---:|---:|
+| 16 B `std_enc` | 17.8 / 18.3 ns | 18.4 / 17.6 ns | 0.87–0.91 GB/s | ~1.00x (parity) |
+| 16 B `std_dec` | 66.6 / 64.7 ns | 15.7 / 15.5 ns | 1.53–1.55 GB/s | **4.2x** (capture fix + SSSE3) |
+| 16 B `web_dec` | 62.5 / 55.6 ns | 12.0 / 12.1 ns | 1.82–1.83 GB/s | **4.6x–5.2x** |
+| 64 B `std_enc` | 32.9 / 33.4 ns | 19.8 / 18.1 ns | 3.24–3.53 GB/s | **1.66x–1.85x** |
+| 64 B `std_dec` | 47.3 / 47.7 ns | 19.5 / 17.9 ns | 4.52–4.91 GB/s | **2.43x–2.66x** |
+| 256 B `std_enc` | 90.5 / 95.0 ns | 29.4 / 25.6 ns | 8.70–10.00 GB/s | **3.08x–3.71x** |
+| 256 B `std_dec` | 341.3 / 140.0 ns | 32.6 / 26.7 ns | 10.57–12.90 GB/s | **5.2x–10.5x** |
+| 1 KiB `std_enc` | 535.3 / 723.6 ns | 79.7 / 62.3 ns | 12.86–16.43 GB/s | **6.7x–11.6x** |
+| 1 KiB `std_dec` | 918.7 / 918.7 ns | 79.3 / 60.0 ns | 17.26–22.82 GB/s | **11.6x–15.3x** |
+| 4 KiB `std_enc` | 2579.3 / 2573.9 ns | 211.5 / 149.9 ns | 19.36–27.32 GB/s | **12.2x–17.2x** |
+| 4 KiB `std_dec` | 3342.1 / 3351.8 ns | 264.2 / 194.2 ns | 20.68–28.13 GB/s | **12.7x–17.3x** |
+| 16 KiB `std_enc` | 9101.8 / 9078.4 ns | 833.8 / 633.7 ns | 19.65–25.86 GB/s | **10.9x–14.3x** |
+| 16 KiB `std_dec` | 15905.1 / 13405.5 ns | 858.9 / 761.3 ns | 25.44–28.70 GB/s | **17.6x–18.5x** |
+| 64 KiB `std_enc` | 46476.0 / 35783.2 ns | 2576.3 / 2376.5 ns | 25.44–27.58 GB/s | **15.1x–18.0x** |
+| 64 KiB `web_enc` | 45997.0 / 32117.1 ns | 2463.4 / 2366.3 ns | 26.60–27.70 GB/s | **13.6x–18.7x** |
+| 64 KiB `std_dec` | 58571.6 / 58814.0 ns | 3128.3 / 2936.1 ns | 27.93–29.76 GB/s | **18.7x–20.0x** |
+| 64 KiB `web_dec` | 58508.9 / 58832.5 ns | 3134.9 / 3016.4 ns | 27.87–28.97 GB/s | **18.7x–19.5x** |
+| `real_bm_websafe` enc (15370 B raw) | 8762.9 / 8467.0 ns | 579.6 / 564.0 ns | 26.52–27.25 GB/s | **15.0x–15.1x** |
+| `real_bm_websafe` dec (20494 B b64) | 15475.9 / 15550.3 ns | 750.7 / 739.6 ns | 27.30–27.71 GB/s | **20.6x–21.0x** |
+| `real_mime_76` dec (22424 B b64 w/ `\r\n`) | 18768.3 / 18959.8 ns | 9159.1 / 4217.9 ns | 2.45–5.32 GB/s | **2.05x–4.50x** |
+
+**Clang 23.1.5 `-O3 -std=c++17` (default x86-64, C1 vs D1):**
+- 16 B: `std_enc` `16.9 -> 16.7 ns` (1.01x), `std_dec` `17.8 -> 13.5 ns` (1.32x), `web_dec` `16.9 -> 12.1 ns` (1.40x)
+- 64 B: `std_enc` `32.6 -> 18.5 ns` (1.76x), `std_dec` `38.7 -> 16.2 ns` (2.39x)
+- 16 KiB: `std_enc` `8968.6 -> 846.6 ns` (10.6x), `std_dec` `15457.7 -> 850.8 ns` (18.2x)
+- 64 KiB: `std_enc` `33260.7 -> 2719.9 ns` (**12.2x**, 24.09 GB/s), `std_dec` `56735.2 -> 3104.0 ns` (**18.3x**, 28.15 GB/s)
+- `real_bm_websafe`: encode `8669.0 -> 640.7 ns` (**13.5x**, 23.99 GB/s), decode `14915.3 -> 761.7 ns` (**19.6x**, 26.91 GB/s)
+- `real_mime_76`: decode `18110.2 -> 9101.0 ns` (**1.99x**, 2.46 GB/s)
+
+**GCC 16.2.1 `-O3 -march=native` (E1):**
+- 64 KiB: `std_enc` `2614.5 ns` (25.07 GB/s), `std_dec` `3028.3 ns` (28.86 GB/s)
+- `real_bm_websafe`: encode `602.5 ns` (25.51 GB/s), decode `720.8 ns` (28.43 GB/s)
+
+(Proof scope note: the Rattle proofs in `rattle_opt/` establish memory safety, termination, and RFC 4648 §4/§5 equivalence for the x86-64 Linux Rattle kernels only. The C++ SIMD backport in `absl/strings/escaping.cc` is verified by unit tests, ASan/UBSan, planted-bug checks, and the frozen SHA-256 oracle — not by Rattle's compiler.)
