@@ -1,0 +1,343 @@
+#![targets("x86_64-linux")]
+#![total]
+
+use core::simd::cmp::{SimdPartialEq, SimdPartialOrd};
+use core::simd::num::SimdUint;
+use core::simd::{Select, ToBytes, u32x4, u8x16};
+use abseil_b64_base::{K_BASE64_STD, K_BASE64_WEB, K_UNBASE64_STD, K_UNBASE64_WEB};
+use dsp_core::{load_u8x16, store_u8x16};
+
+ghost { from native.List use get_or, length };
+ghost {
+    from Rattle.abseil_b64_base.specs use
+        b64_all_valid, b64_enc_char_spec, b64_enc_idx, b64_enc_out_spec, b64_enc_web_char_spec,
+        b64_enc_web_out_spec, b64_out_byte_spec, b64_val_spec, b64_web_all_valid,
+        b64_web_out_byte_spec, b64_web_val_spec
+};
+
+// Muła-Lemire encode offset LUTs indexed by `saturating_sub(x, 51) + (x > 25 ? 1 : 0)`.
+// Generated & verified by `rattle_opt/scripts/gen_luts.py`.
+pub const K_ENC_STD_LUT: [u8; 16] = [
+    65, 71, 252, 252, 252, 252, 252, 252, 252, 252, 252, 252, 237, 240, 0, 0,
+];
+pub const K_ENC_WEB_LUT: [u8; 16] = [
+    65, 71, 252, 252, 252, 252, 252, 252, 252, 252, 252, 252, 239, 32, 0, 0,
+];
+
+// Muła-Lemire decode validation & offset LUTs.
+// Generated & verified by `rattle_opt/scripts/gen_luts.py`.
+pub const K_DEC_HI: [u8; 16] = [
+    16, 16, 1, 2, 4, 8, 4, 32, 16, 16, 16, 16, 16, 16, 16, 16,
+];
+pub const K_DEC_STD_LO: [u8; 16] = [
+    21, 17, 17, 17, 17, 17, 17, 17, 17, 17, 19, 58, 59, 59, 59, 58,
+];
+pub const K_DEC_STD_ROLL: [u8; 16] = [
+    0, 0, 19, 4, 191, 191, 185, 185, 0, 0, 0, 0, 0, 0, 0, 0,
+];
+pub const K_DEC_WEB_LO: [u8; 16] = [
+    21, 17, 17, 17, 17, 17, 17, 17, 17, 17, 19, 59, 59, 58, 59, 51,
+];
+pub const K_DEC_WEB_ROLL: [u8; 16] = [
+    0, 0, 17, 4, 191, 191, 185, 185, 0, 0, 0, 0, 0, 0, 0, 0,
+];
+
+/// Unpack 12 input bytes (`v[0..12]`) into 16 6-bit Base64 indices (`< 64`) using pure `u32x4` shifts.
+#[inline(always)]
+fn unpack_12_to_16_indices(v: u8x16) -> u8x16
+    ensures { (l : ℕ) → l < 16 → get_or result l 0 ≡ b64_enc_idx v l }
+{
+    let s = v.swizzle_dyn(u8x16::from_array([
+        2, 1, 0, 0, 5, 4, 3, 0, 8, 7, 6, 0, 11, 10, 9, 0,
+    ]));
+    let w = u32x4::from_le_bytes(s);
+    let mask6 = u32x4::splat(63);
+    let w0 = (w >> u32x4::splat(18)) & mask6;
+    let w1 = ((w >> u32x4::splat(12)) & mask6) << u32x4::splat(8);
+    let w2 = ((w >> u32x4::splat(6)) & mask6) << u32x4::splat(16);
+    let w3 = (w & mask6) << u32x4::splat(24);
+    ((w0 + w1) + (w2 + w3)).to_le_bytes()
+}
+
+/// Map 16 6-bit indices (`< 64`) to standard RFC 4648 §4 ASCII via Muła-Lemire `swizzle_dyn`.
+#[inline(always)]
+fn b64_enc_map_simd_std(idx: u8x16) -> u8x16
+    requires { (l : ℕ) → l < 16 → get_or idx l 0 < 64 }
+    ensures { (l : ℕ) → l < 16 → get_or result l 0 ≡ b64_enc_char_spec (get_or idx l 0) }
+{
+    let lut = u8x16::from_array(K_ENC_STD_LUT);
+    let sub51 = idx.saturating_sub(u8x16::splat(51));
+    let ge26 = idx.simd_gt(u8x16::splat(25)).select(u8x16::splat(1), u8x16::splat(0));
+    let lut_idx = sub51 + ge26;
+    let off = lut.swizzle_dyn(lut_idx);
+    idx + off
+}
+
+/// Map 16 6-bit indices (`< 64`) to web-safe RFC 4648 §5 ASCII via Muła-Lemire `swizzle_dyn`.
+#[inline(always)]
+fn b64_enc_map_simd_web(idx: u8x16) -> u8x16
+    requires { (l : ℕ) → l < 16 → get_or idx l 0 < 64 }
+    ensures { (l : ℕ) → l < 16 → get_or result l 0 ≡ b64_enc_web_char_spec (get_or idx l 0) }
+{
+    let lut = u8x16::from_array(K_ENC_WEB_LUT);
+    let sub51 = idx.saturating_sub(u8x16::splat(51));
+    let ge26 = idx.simd_gt(u8x16::splat(25)).select(u8x16::splat(1), u8x16::splat(0));
+    let lut_idx = sub51 + ge26;
+    let off = lut.swizzle_dyn(lut_idx);
+    idx + off
+}
+
+/// Validate and map 16 ASCII bytes via standard Muła-Lemire 3-swizzle lookup.
+#[inline(always)]
+fn b64_dec_map_simd_std(chars: u8x16) -> (u8x16, bool)
+    ensures ok {
+        result.1 ≡ true
+        → (l : ℕ) → l < 16
+        → (b64_val_spec (get_or chars l 0) < 64) × (get_or result.0 l 0 ≡ b64_val_spec (get_or chars l 0))
+    }
+{
+    let lut_lo = u8x16::from_array(K_DEC_STD_LO);
+    let lut_hi = u8x16::from_array(K_DEC_HI);
+    let lut_roll = u8x16::from_array(K_DEC_STD_ROLL);
+    let lo = chars & u8x16::splat(15);
+    let hi = (u32x4::from_le_bytes(chars) >> u32x4::splat(4)).to_le_bytes() & u8x16::splat(15);
+    let err = lut_lo.swizzle_dyn(lo) & lut_hi.swizzle_dyn(hi);
+    if err.simd_ne(u8x16::splat(0)).any() {
+        return (u8x16::splat(0), false);
+    }
+    let off = lut_roll.swizzle_dyn(hi);
+    let adj = chars.simd_eq(u8x16::splat(47)).select(u8x16::splat(253), u8x16::splat(0));
+    ((chars + off) + adj, true)
+}
+
+/// Validate and map 16 ASCII bytes via web-safe Muła-Lemire 3-swizzle lookup.
+#[inline(always)]
+fn b64_dec_map_simd_web(chars: u8x16) -> (u8x16, bool)
+    ensures ok {
+        result.1 ≡ true
+        → (l : ℕ) → l < 16
+        → (b64_web_val_spec (get_or chars l 0) < 64) × (get_or result.0 l 0 ≡ b64_web_val_spec (get_or chars l 0))
+    }
+{
+    let lut_lo = u8x16::from_array(K_DEC_WEB_LO);
+    let lut_hi = u8x16::from_array(K_DEC_HI);
+    let lut_roll = u8x16::from_array(K_DEC_WEB_ROLL);
+    let lo = chars & u8x16::splat(15);
+    let hi = (u32x4::from_le_bytes(chars) >> u32x4::splat(4)).to_le_bytes() & u8x16::splat(15);
+    let err = lut_lo.swizzle_dyn(lo) & lut_hi.swizzle_dyn(hi);
+    if err.simd_ne(u8x16::splat(0)).any() {
+        return (u8x16::splat(0), false);
+    }
+    let off = lut_roll.swizzle_dyn(hi);
+    let adj = chars.simd_eq(u8x16::splat(95)).select(u8x16::splat(33), u8x16::splat(0));
+    ((chars + off) + adj, true)
+}
+
+/// Pack 16 6-bit decoded values (`v[0..16] < 64`) into 12 output bytes (`result[0..12]`) using pure `u32x4` shifts.
+#[inline(always)]
+fn pack_16_to_12_bytes(v: u8x16) -> u8x16
+    requires { (l : ℕ) → l < 16 → get_or v l 0 < 64 }
+    ensures {
+        (m : ℕ) → m < 12 → get_or result m 0 ≡
+            cond (eqb (m % 3) 0)
+                (get_or v (4 * (m / 3)) 0 * 4 + get_or v (4 * (m / 3) + 1) 0 / 16)
+                (cond (eqb (m % 3) 1)
+                    ((get_or v (4 * (m / 3) + 1) 0 % 16) * 16 + get_or v (4 * (m / 3) + 2) 0 / 4)
+                    ((get_or v (4 * (m / 3) + 2) 0 % 4) * 64 + get_or v (4 * (m / 3) + 3) 0))
+    }
+{
+    let w = u32x4::from_le_bytes(v);
+    let mask6 = u32x4::splat(63);
+    let p0 = (w & mask6) << u32x4::splat(18);
+    let p1 = ((w >> u32x4::splat(8)) & mask6) << u32x4::splat(12);
+    let p2 = ((w >> u32x4::splat(16)) & mask6) << u32x4::splat(6);
+    let p3 = w >> u32x4::splat(24);
+    let be = (p0 + p1) + (p2 + p3);
+    be.to_le_bytes().swizzle_dyn(u8x16::from_array([
+        2, 1, 0, 6, 5, 4, 10, 9, 8, 14, 13, 12, 0, 0, 0, 0,
+    ]))
+}
+
+/// SIMD Muła-Lemire standard RFC 4648 §4 Base64 block encoder (12->16 SIMD + scalar tail).
+#[inline(never)]
+pub fn b64_encode_blocks_opt(src: &[u8], dst: &mut [u8], blocks: usize)
+    requires { (3 * blocks ≤ length src.now) × (4 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures value { (i : ℕ) → i < 4 * blocks → get_or dst.new i 0 ≡ b64_enc_out_spec src.now i }
+{
+    let mut g: usize = 0;
+    'simd: while g + 5 < blocks {
+        let s = 3 * g;
+        let d = 4 * g;
+        let v = load_u8x16(src, s);
+        let idx = unpack_12_to_16_indices(v);
+        let enc = b64_enc_map_simd_std(idx);
+        store_u8x16(dst, d, enc);
+        g += 4;
+    }
+    'tail: while g < blocks {
+        let s = 3 * g;
+        let d = 4 * g;
+        let b0 = src[s];
+        let b1 = src[s + 1];
+        let b2 = src[s + 2];
+        let i0 = (b0 >> 2) as usize;
+        let i1 = (((b0 & 3) << 4) | (b1 >> 4)) as usize;
+        let i2 = (((b1 & 15) << 2) | (b2 >> 6)) as usize;
+        let i3 = (b2 & 63) as usize;
+        dst[d] = K_BASE64_STD[i0];
+        dst[d + 1] = K_BASE64_STD[i1];
+        dst[d + 2] = K_BASE64_STD[i2];
+        dst[d + 3] = K_BASE64_STD[i3];
+        g += 1;
+    }
+}
+
+/// SIMD Muła-Lemire web-safe RFC 4648 §5 Base64 block encoder (12->16 SIMD + scalar tail).
+#[inline(never)]
+pub fn b64_encode_web_blocks_opt(src: &[u8], dst: &mut [u8], blocks: usize)
+    requires { (3 * blocks ≤ length src.now) × (4 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures value { (i : ℕ) → i < 4 * blocks → get_or dst.new i 0 ≡ b64_enc_web_out_spec src.now i }
+{
+    let mut g: usize = 0;
+    'simd: while g + 5 < blocks {
+        let s = 3 * g;
+        let d = 4 * g;
+        let v = load_u8x16(src, s);
+        let idx = unpack_12_to_16_indices(v);
+        let enc = b64_enc_map_simd_web(idx);
+        store_u8x16(dst, d, enc);
+        g += 4;
+    }
+    'tail: while g < blocks {
+        let s = 3 * g;
+        let d = 4 * g;
+        let b0 = src[s];
+        let b1 = src[s + 1];
+        let b2 = src[s + 2];
+        let i0 = (b0 >> 2) as usize;
+        let i1 = (((b0 & 3) << 4) | (b1 >> 4)) as usize;
+        let i2 = (((b1 & 15) << 2) | (b2 >> 6)) as usize;
+        let i3 = (b2 & 63) as usize;
+        dst[d] = K_BASE64_WEB[i0];
+        dst[d + 1] = K_BASE64_WEB[i1];
+        dst[d + 2] = K_BASE64_WEB[i2];
+        dst[d + 3] = K_BASE64_WEB[i3];
+        g += 1;
+    }
+}
+
+/// SIMD Muła-Lemire standard RFC 4648 §4 Base64 block decoder (16->12 SIMD + exact scalar tail).
+#[inline(never)]
+pub fn b64_decode_blocks_opt(src: &[u8], dst: &mut [u8], blocks: usize) -> usize
+    requires { (4 * blocks ≤ length src.now) × (3 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures bound { result ≤ blocks }
+    ensures valid { b64_all_valid src.now (4 * result) ≡ true }
+    ensures stop { result < blocks → b64_all_valid src.now (4 * result + 4) ≡ false }
+    ensures value { (i : ℕ) → i < 3 * result → get_or dst.new i 0 ≡ b64_out_byte_spec src.now i }
+{
+    let mut g: usize = 0;
+    'simd: while g + 5 < blocks {
+        let s = 4 * g;
+        let d = 3 * g;
+        let chars = load_u8x16(src, s);
+        let mapped = b64_dec_map_simd_std(chars);
+        if !mapped.1 {
+            break;
+        }
+        let packed = pack_16_to_12_bytes(mapped.0);
+        store_u8x16(dst, d, packed);
+        g += 4;
+    }
+    'tail: while g < blocks {
+        let s = 4 * g;
+        let d = 3 * g;
+        let v0 = K_UNBASE64_STD[src[s] as usize];
+        let v1 = K_UNBASE64_STD[src[s + 1] as usize];
+        let v2 = K_UNBASE64_STD[src[s + 2] as usize];
+        let v3 = K_UNBASE64_STD[src[s + 3] as usize];
+        if (((v0 | v1) | (v2 | v3)) & 128) != 0 {
+            return g;
+        }
+        dst[d] = (v0 << 2) | (v1 >> 4);
+        dst[d + 1] = ((v1 & 15) << 4) | (v2 >> 2);
+        dst[d + 2] = ((v2 & 3) << 6) | v3;
+        g += 1;
+    }
+    g
+}
+
+/// SIMD Muła-Lemire web-safe RFC 4648 §5 Base64 block decoder (16->12 SIMD + exact scalar tail).
+#[inline(never)]
+pub fn b64_decode_web_blocks_opt(src: &[u8], dst: &mut [u8], blocks: usize) -> usize
+    requires { (4 * blocks ≤ length src.now) × (3 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures bound { result ≤ blocks }
+    ensures valid { b64_web_all_valid src.now (4 * result) ≡ true }
+    ensures stop { result < blocks → b64_web_all_valid src.now (4 * result + 4) ≡ false }
+    ensures value { (i : ℕ) → i < 3 * result → get_or dst.new i 0 ≡ b64_web_out_byte_spec src.now i }
+{
+    let mut g: usize = 0;
+    'simd: while g + 5 < blocks {
+        let s = 4 * g;
+        let d = 3 * g;
+        let chars = load_u8x16(src, s);
+        let mapped = b64_dec_map_simd_web(chars);
+        if !mapped.1 {
+            break;
+        }
+        let packed = pack_16_to_12_bytes(mapped.0);
+        store_u8x16(dst, d, packed);
+        g += 4;
+    }
+    'tail: while g < blocks {
+        let s = 4 * g;
+        let d = 3 * g;
+        let v0 = K_UNBASE64_WEB[src[s] as usize];
+        let v1 = K_UNBASE64_WEB[src[s + 1] as usize];
+        let v2 = K_UNBASE64_WEB[src[s + 2] as usize];
+        let v3 = K_UNBASE64_WEB[src[s + 3] as usize];
+        if (((v0 | v1) | (v2 | v3)) & 128) != 0 {
+            return g;
+        }
+        dst[d] = (v0 << 2) | (v1 >> 4);
+        dst[d + 1] = ((v1 & 15) << 4) | (v2 >> 2);
+        dst[d + 2] = ((v2 & 3) << 6) | v3;
+        g += 1;
+    }
+    g
+}
+
+#[test]
+fn test_opt_roundtrip_simd_and_tail()
+    panics_only_if { ⊤ }
+{
+    let raw: [u8; 36] = [
+        19, 92, 165, 238, 55, 128, 201, 18, 91, 164, 237, 54, 127, 200, 17, 90, 163, 236, 53,
+        126, 199, 16, 89, 162, 235, 52, 125, 198, 15, 88, 161, 234, 51, 124, 197, 14,
+    ];
+    let mut enc: [u8; 48] = [0; 48];
+    let mut dec: [u8; 36] = [0; 36];
+    b64_encode_blocks_opt(&raw, &mut enc, 12);
+    let k = b64_decode_blocks_opt(&enc, &mut dec, 12);
+    assert_eq!(k, 12);
+    assert_eq!(dec[0], raw[0]);
+    assert_eq!(dec[11], raw[11]);
+    assert_eq!(dec[35], raw[35]);
+
+    // Test invalid byte inside SIMD window stops at exact failing 4-char block
+    enc[17] = b'!';
+    let k_bad = b64_decode_blocks_opt(&enc, &mut dec, 12);
+    assert_eq!(k_bad, 4);
+
+    // Web-safe
+    let mut wenc: [u8; 48] = [0; 48];
+    let mut wdec: [u8; 36] = [0; 36];
+    b64_encode_web_blocks_opt(&raw, &mut wenc, 12);
+    let wk = b64_decode_web_blocks_opt(&wenc, &mut wdec, 12);
+    assert_eq!(wk, 12);
+    assert_eq!(wdec[0], raw[0]);
+    assert_eq!(wdec[35], raw[35]);
+}

@@ -1,0 +1,1028 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod MulaLemire
+
+from Prim.Native.Nat use suc, zero
+from Rattle.abseil_b64_base.specs use
+    b64_all_valid, b64_enc_char_spec, b64_enc_idx, b64_enc_out_spec, b64_enc_web_char_spec,
+    b64_enc_web_out_spec, b64_out_byte_spec, b64_val_spec, b64_val_spec_range, b64_web_all_valid,
+    b64_web_all_valid_false_of, b64_web_all_valid_step_at, b64_web_out_byte_spec,
+    b64_web_val_spec, b64_web_val_spec_range, enc_idx1_pack, enc_idx2_pack, enc_idx3_mask,
+    or4_bad_witness
+from Rattle.abseil_b64_opt.crate.contracts {0} use
+    K_DEC_HI-value, K_DEC_STD_LO-value, K_DEC_STD_ROLL-value, K_DEC_WEB_LO-value,
+    K_DEC_WEB_ROLL-value, K_ENC_STD_LUT-value, K_ENC_WEB_LUT-value,
+    crate-abseil_b64_base-K_BASE64_STD-value as K_BASE64_STD-value,
+    crate-abseil_b64_base-K_BASE64_WEB-value as K_BASE64_WEB-value,
+    crate-abseil_b64_base-K_UNBASE64_STD-value as K_UNBASE64_STD-value,
+    crate-abseil_b64_base-K_UNBASE64_WEB-value as K_UNBASE64_WEB-value
+from Rattle.abseil_b64_opt.crate.needs use
+    b64_dec_map_simd_std-returns-clause-ok-goal, b64_dec_map_simd_web-returns-clause-ok-goal,
+    b64_decode_blocks_opt-returns-then-v0-ne0-clause-stop-goal,
+    b64_decode_blocks_opt-simd-preserved-goal, b64_decode_blocks_opt-tail-preserved-goal,
+    b64_decode_web_blocks_opt-returns-then-v0-ne0-clause-stop-goal,
+    b64_decode_web_blocks_opt-simd-preserved-goal, b64_decode_web_blocks_opt-tail-preserved-goal,
+    b64_enc_map_simd_std-returns-goal, b64_enc_map_simd_web-returns-goal,
+    b64_encode_blocks_opt-simd-preserved-goal, b64_encode_blocks_opt-tail-preserved-goal,
+    b64_encode_web_blocks_opt-simd-preserved-goal, b64_encode_web_blocks_opt-tail-preserved-goal,
+    pack_16_to_12_bytes-returns-goal, unpack_12_to_16_indices-returns-goal
+from Rattle.abseil_b64_opt.crate.proofs.MulaLemire use
+    and_15_eq_mod, and_63_eq_mod, has_bytes4_b, has_bytes4_word, ml_dec_std_sound, ml_dec_web_sound,
+    ml_enc_std_eq, ml_enc_web_eq, u32_pack_word, u32_shr4_nibble, u32_unpack_word
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Numbers.Simd use none_set
+from Rattle.core.specs.Numbers.Simd use bools, u32, u8
+from Rattle.dsp_core.specs.Lemmas.IntSimdLanes use
+    check_list_from, check_list_from_sound, fin16_cases, fin4_cases, get_elem_to_get_or,
+    get_or_set_step, u_cmp_lane, u_ne_lane, u_select_lane
+from Rattle.dsp_core.specs.Lemmas.SimdLanes use get_or-map-lt, u_bin_lane, u_splat_lane
+from Rattle.dsp_core.specs.Lemmas.SwarCodec use
+    b64_all_valid_false_of, b64_all_valid_step_at, b64_or_invalid4_exact, b64_pack0, b64_pack1,
+    b64_pack2
+from RattleGenerated.Prelude use
+    Bool, List, bit_and, bit_or, cond, eqb, false, inl, inr, length, ltb, not, refl, true, ℕ, ◌%◌,
+    ◌&&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from native.List use get_or, lengths, set
+from std.Path use ap, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto, lengths)
+
+enc_std_lut_eq : (x : ℕ) → x < 64 → get_or K_BASE64_STD-value x 0 ≡ b64_enc_char_spec x
+enc_std_lut_eq x hx =
+    let h = check_list_from_sound K_BASE64_STD-value b64_enc_char_spec 0 x refl (omega only hx) in
+    let e : 0 + x ≡ x = omega in
+    h ∙ ap b64_enc_char_spec e
+
+enc_web_lut_eq : (x : ℕ) → x < 64 → get_or K_BASE64_WEB-value x 0 ≡ b64_enc_web_char_spec x
+enc_web_lut_eq x hx =
+    let h = check_list_from_sound K_BASE64_WEB-value b64_enc_web_char_spec 0 x refl (omega only hx) in
+    let e : 0 + x ≡ x = omega in
+    h ∙ ap b64_enc_web_char_spec e
+
+dec_std_lut_eq : (c : ℕ) → c < 256 → get_or K_UNBASE64_STD-value c 0 ≡ b64_val_spec c
+dec_std_lut_eq c hc =
+    let h = check_list_from_sound K_UNBASE64_STD-value b64_val_spec 0 c refl (omega only hc) in
+    let e : 0 + c ≡ c = omega in
+    h ∙ ap b64_val_spec e
+
+dec_web_lut_eq : (c : ℕ) → c < 256 → get_or K_UNBASE64_WEB-value c 0 ≡ b64_web_val_spec c
+dec_web_lut_eq c hc =
+    let h = check_list_from_sound K_UNBASE64_WEB-value b64_web_val_spec 0 c refl (omega only hc) in
+    let e : 0 + c ≡ c = omega in
+    h ∙ ap b64_web_val_spec e
+
+-- Helper: step `b64_all_valid` over `n` consecutive characters starting at `k`.
+b64_all_valid_step_n :
+    (src : List ℕ) (k n : ℕ)
+    → b64_all_valid src k ≡ true
+    → ((l : ℕ) → l < n → b64_val_spec (get_or src (k + l) 0) < 64)
+    → b64_all_valid src (k + n) ≡ true
+b64_all_valid_step_n src k zero hprev _ =
+    let eq0 : k + zero ≡ k = omega in
+    ap (b64_all_valid src) eq0 ∙ hprev
+b64_all_valid_step_n src k (suc n) hprev hvalid =
+    let prev = b64_all_valid_step_n src k n hprev (λ l hl. hvalid l (omega only hl)) in
+    b64_all_valid_step_at src (k + n) (k + suc n) omega prev (hvalid n omega)
+
+b64_web_all_valid_step_n :
+    (src : List ℕ) (k n : ℕ)
+    → b64_web_all_valid src k ≡ true
+    → ((l : ℕ) → l < n → b64_web_val_spec (get_or src (k + l) 0) < 64)
+    → b64_web_all_valid src (k + n) ≡ true
+b64_web_all_valid_step_n src k zero hprev _ =
+    let eq0 : k + zero ≡ k = omega in
+    ap (b64_web_all_valid src) eq0 ∙ hprev
+b64_web_all_valid_step_n src k (suc n) hprev hvalid =
+    let prev = b64_web_all_valid_step_n src k n hprev (λ l hl. hvalid l (omega only hl)) in
+    b64_web_all_valid_step_at src (k + n) (k + suc n) omega prev (hvalid n omega)
+
+-- 1. `unpack_12_to_16_indices-returns`
+pub unpack_12_to_16_indices-returns {𝓁} : unpack_12_to_16_indices-returns-goal {𝓁}
+unpack_12_to_16_indices-returns known l hl =
+    let v = known.args.v in
+    let hv = known.ranges.v-lanes in
+    let q = l / 4 in
+    let r = l % 4 in
+    let hq : q < 4 = omega only hl in
+    let hr : r < 4 = omega only hl in
+    let hl_eq : 4 * q + r ≡ l = omega only hl in
+    let h_res_b : get_or known.to_le_bytes.result l 0 ≡ (get_or known.add-3.result q 0 / 256 ^ r) % 256 =
+        ap (λ idx. get_or known.to_le_bytes.result idx 0) (sym hl_eq)
+        ∙ has_bytes4_b known.add-3.result known.to_le_bytes.result q r
+            known.to_le_bytes.ensures.value known.to_le_bytes.range-length hq hr in
+    let h_w : get_or known.from_le_bytes-w.result q 0
+              ≡ get_or known.swizzle_dyn-s.result (4 * q) 0
+                + 256 * get_or known.swizzle_dyn-s.result (4 * q + 1) 0
+                + 65536 * get_or known.swizzle_dyn-s.result (4 * q + 2) 0
+                + 16777216 * get_or known.swizzle_dyn-s.result (4 * q + 3) 0 =
+        has_bytes4_word known.from_le_bytes-w.result known.swizzle_dyn-s.result q
+            known.from_le_bytes-w.ensures.value known.swizzle_dyn-s.range-length hq
+            (known.from_le_bytes-w.range-lanes q hq) in
+    let sw_b : (k : ℕ) → k < 16 → get_or known.swizzle_dyn-s.result k 0 ≡ get_or v (get_or known.from_array.result k 0) 0 =
+        λ k hk.
+            ap (λ xs. get_or xs k 0) known.swizzle_dyn-s.ensures.value
+            ∙ get_or-map-lt (λ index. get_or v index 0) known.from_array.result k 0 0
+                (omega only (known.from_array.range-length, hk)) in
+    let hm6 = u_splat_lane 4 63 q known.splat-mask6.result known.splat-mask6.ensures.value hq in
+    let h18 = u_splat_lane 4 18 q known.splat.result known.splat.ensures.value hq in
+    let hshr0 = u_bin_lane u32.shr known.from_le_bytes-w.result known.splat.result known.shr.result q
+        known.shr.ensures.value (omega only (known.from_le_bytes-w.range-length, hq)) (omega only (known.splat.range-length, hq)) in
+    let hw0 = u_bin_lane u32.and known.shr.result known.splat-mask6.result known.bitand-w0.result q
+        known.bitand-w0.ensures.value (omega only (known.shr.range-length, hq)) (omega only (known.splat-mask6.range-length, hq)) in
+    let h12 = u_splat_lane 4 12 q known.splat-2.result known.splat-2.ensures.value hq in
+    let hshr1 = u_bin_lane u32.shr known.from_le_bytes-w.result known.splat-2.result known.shr-2.result q
+        known.shr-2.ensures.value (omega only (known.from_le_bytes-w.range-length, hq)) (omega only (known.splat-2.range-length, hq)) in
+    let hand1 = u_bin_lane u32.and known.shr-2.result known.splat-mask6.result known.bitand.result q
+        known.bitand.ensures.value (omega only (known.shr-2.range-length, hq)) (omega only (known.splat-mask6.range-length, hq)) in
+    let h8 = u_splat_lane 4 8 q known.splat-3.result known.splat-3.ensures.value hq in
+    let hw1 = u_bin_lane u32.shl known.bitand.result known.splat-3.result known.shl-w1.result q
+        known.shl-w1.ensures.value (omega only (known.bitand.range-length, hq)) (omega only (known.splat-3.range-length, hq)) in
+    let h6 = u_splat_lane 4 6 q known.splat-4.result known.splat-4.ensures.value hq in
+    let hshr2 = u_bin_lane u32.shr known.from_le_bytes-w.result known.splat-4.result known.shr-3.result q
+        known.shr-3.ensures.value (omega only (known.from_le_bytes-w.range-length, hq)) (omega only (known.splat-4.range-length, hq)) in
+    let hand2 = u_bin_lane u32.and known.shr-3.result known.splat-mask6.result known.bitand-2.result q
+        known.bitand-2.ensures.value (omega only (known.shr-3.range-length, hq)) (omega only (known.splat-mask6.range-length, hq)) in
+    let h16 = u_splat_lane 4 16 q known.splat-5.result known.splat-5.ensures.value hq in
+    let hw2 = u_bin_lane u32.shl known.bitand-2.result known.splat-5.result known.shl-w2.result q
+        known.shl-w2.ensures.value (omega only (known.bitand-2.range-length, hq)) (omega only (known.splat-5.range-length, hq)) in
+    let hand3 = u_bin_lane u32.and known.from_le_bytes-w.result known.splat-mask6.result known.bitand-3.result q
+        known.bitand-3.ensures.value (omega only (known.from_le_bytes-w.range-length, hq)) (omega only (known.splat-mask6.range-length, hq)) in
+    let h24 = u_splat_lane 4 24 q known.splat-6.result known.splat-6.ensures.value hq in
+    let hw3 = u_bin_lane u32.shl known.bitand-3.result known.splat-6.result known.shl-w3.result q
+        known.shl-w3.ensures.value (omega only (known.bitand-3.range-length, hq)) (omega only (known.splat-6.range-length, hq)) in
+    let hadd01 = u_bin_lane u32.add known.bitand-w0.result known.shl-w1.result known.add.result q
+        known.add.ensures.value (omega only (known.bitand-w0.range-length, hq)) (omega only (known.shl-w1.range-length, hq)) in
+    let hadd23 = u_bin_lane u32.add known.shl-w2.result known.shl-w3.result known.add-2.result q
+        known.add-2.ensures.value (omega only (known.shl-w2.range-length, hq)) (omega only (known.shl-w3.range-length, hq)) in
+    let hadd = u_bin_lane u32.add known.add.result known.add-2.result known.add-3.result q
+        known.add-3.ensures.value (omega only (known.add.range-length, hq)) (omega only (known.add-2.range-length, hq)) in
+    let x = get_or known.from_le_bytes-w.result q 0 in
+    let ha0 = and_63_eq_mod (x / 262144) in
+    let ha1 = and_63_eq_mod (x / 4096) in
+    let ha2 = and_63_eq_mod (x / 64) in
+    let ha3 = and_63_eq_mod x in
+    let h_arr = known.from_array.ensures.value in
+    let h_s0 : get_or known.swizzle_dyn-s.result (4 * q) 0 ≡ get_or v (3 * q + 2) 0 =
+        sw_b (4 * q) (omega only hq)
+        ∙ ap (λ idx. get_or v idx 0) (fin4_cases {P = λ j. get_or known.from_array.result (4 * j) 0 ≡ 3 * j + 2}
+            (grind only h_arr) (grind only h_arr) (grind only h_arr) (grind only h_arr) q hq) in
+    let h_s1 : get_or known.swizzle_dyn-s.result (4 * q + 1) 0 ≡ get_or v (3 * q + 1) 0 =
+        sw_b (4 * q + 1) (omega only hq)
+        ∙ ap (λ idx. get_or v idx 0) (fin4_cases {P = λ j. get_or known.from_array.result (4 * j + 1) 0 ≡ 3 * j + 1}
+            (grind only h_arr) (grind only h_arr) (grind only h_arr) (grind only h_arr) q hq) in
+    let h_s2 : get_or known.swizzle_dyn-s.result (4 * q + 2) 0 ≡ get_or v (3 * q) 0 =
+        sw_b (4 * q + 2) (omega only hq)
+        ∙ ap (λ idx. get_or v idx 0) (fin4_cases {P = λ j. get_or known.from_array.result (4 * j + 2) 0 ≡ 3 * j}
+            (grind only h_arr) (grind only h_arr) (grind only h_arr) (grind only h_arr) q hq) in
+    let h_s3 : get_or known.swizzle_dyn-s.result (4 * q + 3) 0 ≡ get_or v 0 0 =
+        sw_b (4 * q + 3) (omega only hq)
+        ∙ ap (λ idx. get_or v idx 0) (fin4_cases {P = λ j. get_or known.from_array.result (4 * j + 3) 0 ≡ 0}
+            (grind only h_arr) (grind only h_arr) (grind only h_arr) (grind only h_arr) q hq) in
+    let h_unp = u32_unpack_word (get_or v (3 * q) 0) (get_or v (3 * q + 1) 0) (get_or v (3 * q + 2) 0) (get_or v 0 0) r
+        (hv (3 * q) (omega only hq)) (hv (3 * q + 1) (omega only hq)) (hv (3 * q + 2) (omega only hq)) (hv 0 omega) hr in
+    grind only (h_res_b, hadd, hadd01, hadd23, hw0, hw1, hw2, hw3, hshr0, hshr1, hshr2, hand1, hand2, hand3,
+                hm6, h18, h12, h8, h6, h16, h24, ha0, ha1, ha2, ha3, h_w, h_s0, h_s1, h_s2, h_s3, h_unp)
+
+-- 2. `b64_enc_map_simd_std-returns`
+pub b64_enc_map_simd_std-returns {𝓁} : b64_enc_map_simd_std-returns-goal {𝓁}
+b64_enc_map_simd_std-returns known l hl =
+    let idx = known.args.idx in
+    let x = get_or idx l 0 in
+    let hx : x < 64 = known.requires l hl in
+    let h51 = u_splat_lane 16 51 l known.splat.result known.splat.ensures.value hl in
+    let hsub = u_bin_lane u8.saturating_sub idx known.splat.result known.saturating_sub-sub51.result l
+        known.saturating_sub-sub51.ensures.value (omega only (known.ranges.idx-length, hl)) (omega only (known.splat.range-length, hl)) in
+    let h25 = u_splat_lane 16 25 l known.splat-2.result known.splat-2.ensures.value hl in
+    let hgt = u_cmp_lane ltb known.splat-2.result idx known.simd_gt.result l
+        known.simd_gt.ensures.value (omega only (known.splat-2.range-length, hl)) (omega only (known.ranges.idx-length, hl)) in
+    let h1 = u_splat_lane 16 1 l known.splat-3.result known.splat-3.ensures.value hl in
+    let h0 = u_splat_lane 16 0 l known.splat-4.result known.splat-4.ensures.value hl in
+    let hsel = u_select_lane known.simd_gt.result known.splat-3.result known.splat-4.result known.select-ge26.result l
+        known.select-ge26.ensures.value
+        (grind only (known.simd_gt.ensures.value, known.splat-2.range-length, known.ranges.idx-length, lengths, hl))
+        (omega only (known.splat-3.range-length, hl)) (omega only (known.splat-4.range-length, hl)) in
+    let hlidx = u_bin_lane u8.add known.saturating_sub-sub51.result known.select-ge26.result known.add-lut_idx.result l
+        known.add-lut_idx.ensures.value (omega only (known.saturating_sub-sub51.range-length, hl)) (omega only (known.select-ge26.range-length, hl)) in
+    let hoff : get_or known.swizzle_dyn-off.result l 0 ≡ get_or known.from_array-lut.result (get_or known.add-lut_idx.result l 0) 0 =
+        ap (λ xs. get_or xs l 0) known.swizzle_dyn-off.ensures.value
+        ∙ get_or-map-lt (λ index. get_or known.from_array-lut.result index 0) known.add-lut_idx.result l 0 0 (omega only (known.add-lut_idx.range-length, hl)) in
+    let hadd = u_bin_lane u8.add idx known.swizzle_dyn-off.result known.add.result l
+        known.add.ensures.value (omega only (known.ranges.idx-length, hl)) (omega only (known.swizzle_dyn-off.range-length, hl)) in
+    grind only (hadd, hoff, known.from_array-lut.ensures.value, hlidx, hsel, hgt, hsub, h51, h25, h1, h0, ml_enc_std_eq x hx)
+
+-- 3. `b64_enc_map_simd_web-returns`
+pub b64_enc_map_simd_web-returns {𝓁} : b64_enc_map_simd_web-returns-goal {𝓁}
+b64_enc_map_simd_web-returns known l hl =
+    let idx = known.args.idx in
+    let x = get_or idx l 0 in
+    let hx : x < 64 = known.requires l hl in
+    let h51 = u_splat_lane 16 51 l known.splat.result known.splat.ensures.value hl in
+    let hsub = u_bin_lane u8.saturating_sub idx known.splat.result known.saturating_sub-sub51.result l
+        known.saturating_sub-sub51.ensures.value (omega only (known.ranges.idx-length, hl)) (omega only (known.splat.range-length, hl)) in
+    let h25 = u_splat_lane 16 25 l known.splat-2.result known.splat-2.ensures.value hl in
+    let hgt = u_cmp_lane ltb known.splat-2.result idx known.simd_gt.result l
+        known.simd_gt.ensures.value (omega only (known.splat-2.range-length, hl)) (omega only (known.ranges.idx-length, hl)) in
+    let h1 = u_splat_lane 16 1 l known.splat-3.result known.splat-3.ensures.value hl in
+    let h0 = u_splat_lane 16 0 l known.splat-4.result known.splat-4.ensures.value hl in
+    let hsel = u_select_lane known.simd_gt.result known.splat-3.result known.splat-4.result known.select-ge26.result l
+        known.select-ge26.ensures.value
+        (grind only (known.simd_gt.ensures.value, known.splat-2.range-length, known.ranges.idx-length, lengths, hl))
+        (omega only (known.splat-3.range-length, hl)) (omega only (known.splat-4.range-length, hl)) in
+    let hlidx = u_bin_lane u8.add known.saturating_sub-sub51.result known.select-ge26.result known.add-lut_idx.result l
+        known.add-lut_idx.ensures.value (omega only (known.saturating_sub-sub51.range-length, hl)) (omega only (known.select-ge26.range-length, hl)) in
+    let hoff : get_or known.swizzle_dyn-off.result l 0 ≡ get_or known.from_array-lut.result (get_or known.add-lut_idx.result l 0) 0 =
+        ap (λ xs. get_or xs l 0) known.swizzle_dyn-off.ensures.value
+        ∙ get_or-map-lt (λ index. get_or known.from_array-lut.result index 0) known.add-lut_idx.result l 0 0 (omega only (known.add-lut_idx.range-length, hl)) in
+    let hadd = u_bin_lane u8.add idx known.swizzle_dyn-off.result known.add.result l
+        known.add.ensures.value (omega only (known.ranges.idx-length, hl)) (omega only (known.swizzle_dyn-off.range-length, hl)) in
+    grind only (hadd, hoff, known.from_array-lut.ensures.value, hlidx, hsel, hgt, hsub, h51, h25, h1, h0, ml_enc_web_eq x hx)
+
+-- 4. `b64_dec_map_simd_std-returns-clause-ok`
+pub b64_dec_map_simd_std-returns-clause-ok {𝓁} : b64_dec_map_simd_std-returns-clause-ok-goal {𝓁}
+b64_dec_map_simd_std-returns-clause-ok known _ l hl =
+    let chars = known.args.chars in
+    let c = get_or chars l 0 in
+    let hc : c < 256 = known.ranges.chars-lanes l hl in
+    let h15 = u_splat_lane 16 15 l known.splat.result known.splat.ensures.value hl in
+    let hlo_raw = u_bin_lane u8.and chars known.splat.result known.bitand-lo.result l
+        known.bitand-lo.ensures.value (omega only (known.ranges.chars-length, hl)) (omega only (known.splat.range-length, hl)) in
+    let hlo : get_or known.bitand-lo.result l 0 ≡ c % 16 = grind only (hlo_raw, h15, and_15_eq_mod c) in
+    let q = l / 4 in
+    let r = l % 4 in
+    let hq : q < 4 = omega only hl in
+    let hr : r < 4 = omega only hl in
+    let hl_eq : 4 * q + r ≡ l = omega only hl in
+    let hw = has_bytes4_word known.from_le_bytes.result chars q
+        known.from_le_bytes.ensures.value known.ranges.chars-length hq (known.from_le_bytes.range-lanes q hq) in
+    let h4 = u_splat_lane 4 4 q known.splat-2.result known.splat-2.ensures.value hq in
+    let hshr = u_bin_lane u32.shr known.from_le_bytes.result known.splat-2.result known.shr.result q
+        known.shr.ensures.value (omega only (known.from_le_bytes.range-length, hq)) (omega only (known.splat-2.range-length, hq)) in
+    let hto = ap (λ idx. get_or known.to_le_bytes.result idx 0) (sym hl_eq)
+        ∙ has_bytes4_b known.shr.result known.to_le_bytes.result q r
+            known.to_le_bytes.ensures.value known.to_le_bytes.range-length hq hr in
+    let h15b = u_splat_lane 16 15 l known.splat-3.result known.splat-3.ensures.value hl in
+    let hhi_raw = u_bin_lane u8.and known.to_le_bytes.result known.splat-3.result known.bitand-hi.result l
+        known.bitand-hi.ensures.value (omega only (known.to_le_bytes.range-length, hl)) (omega only (known.splat-3.range-length, hl)) in
+    let hnib = u32_shr4_nibble
+        (get_or chars (4 * q) 0) (get_or chars (4 * q + 1) 0) (get_or chars (4 * q + 2) 0) (get_or chars (4 * q + 3) 0) r
+        (known.ranges.chars-lanes (4 * q) (omega only hq))
+        (known.ranges.chars-lanes (4 * q + 1) (omega only hq))
+        (known.ranges.chars-lanes (4 * q + 2) (omega only hq))
+        (known.ranges.chars-lanes (4 * q + 3) (omega only hq)) hr in
+    let h_c_eq : cond (eqb r 0) (get_or chars (4 * q) 0 / 16)
+                   (cond (eqb r 1) (get_or chars (4 * q + 1) 0 / 16)
+                     (cond (eqb r 2) (get_or chars (4 * q + 2) 0 / 16) (get_or chars (4 * q + 3) 0 / 16)))
+                 ≡ c / 16 =
+        fin4_cases {P = λ k. 4 * q + k ≡ l → cond (eqb k 0) (get_or chars (4 * q) 0 / 16)
+            (cond (eqb k 1) (get_or chars (4 * q + 1) 0 / 16)
+              (cond (eqb k 2) (get_or chars (4 * q + 2) 0 / 16) (get_or chars (4 * q + 3) 0 / 16))) ≡ c / 16}
+            (λ e. ap (λ idx. get_or chars idx 0 / 16) (omega only e))
+            (λ e. ap (λ idx. get_or chars idx 0 / 16) (omega only e))
+            (λ e. ap (λ idx. get_or chars idx 0 / 16) (omega only e))
+            (λ e. ap (λ idx. get_or chars idx 0 / 16) (omega only e))
+            r hr hl_eq in
+    let hhi : get_or known.bitand-hi.result l 0 ≡ c / 16 =
+        grind only (hhi_raw, h15b, and_15_eq_mod (get_or known.to_le_bytes.result l 0), hto, hshr, h4, hw, hnib, h_c_eq) in
+    let hsw1 : get_or known.swizzle_dyn.result l 0 ≡ get_or known.from_array-lut_lo.result (get_or known.bitand-lo.result l 0) 0 =
+        ap (λ xs. get_or xs l 0) known.swizzle_dyn.ensures.value
+        ∙ get_or-map-lt (λ index. get_or known.from_array-lut_lo.result index 0) known.bitand-lo.result l 0 0 (omega only (known.bitand-lo.range-length, hl)) in
+    let hsw2 : get_or known.swizzle_dyn-2.result l 0 ≡ get_or known.from_array-lut_hi.result (get_or known.bitand-hi.result l 0) 0 =
+        ap (λ xs. get_or xs l 0) known.swizzle_dyn-2.ensures.value
+        ∙ get_or-map-lt (λ index. get_or known.from_array-lut_hi.result index 0) known.bitand-hi.result l 0 0 (omega only (known.bitand-hi.range-length, hl)) in
+    let herr_lane = u_bin_lane u8.and known.swizzle_dyn.result known.swizzle_dyn-2.result known.bitand-err.result l
+        known.bitand-err.ensures.value (omega only (known.swizzle_dyn.range-length, hl)) (omega only (known.swizzle_dyn-2.range-length, hl)) in
+    let hz0 = u_splat_lane 16 0 l known.splat-4.result known.splat-4.ensures.value hl in
+    let hne = u_ne_lane known.bitand-err.result known.splat-4.result known.simd_ne.result l
+        known.simd_ne.ensures.value (omega only (known.bitand-err.range-length, hl)) (omega only (known.splat-4.range-length, hl)) in
+    let hany_f = sym known.any.ensures.value ∙ known.if-any.is in
+    let hnone = none_set (bools known.simd_ne.result) l hany_f in
+    let herr0 : bit_and (get_or K_DEC_STD_LO-value (c % 16) 0) (get_or K_DEC_HI-value (c / 16) 0) ≡ 0 =
+        grind only (herr_lane, hsw1, hsw2, known.from_array-lut_lo.ensures.value, known.from_array-lut_hi.ensures.value, hlo, hhi, hne, hz0, hnone) in
+    let hsound = ml_dec_std_sound c hc herr0 in
+    let hoff : get_or known.swizzle_dyn-off.result l 0 ≡ get_or known.from_array-lut_roll.result (get_or known.bitand-hi.result l 0) 0 =
+        ap (λ xs. get_or xs l 0) known.swizzle_dyn-off.ensures.value
+        ∙ get_or-map-lt (λ index. get_or known.from_array-lut_roll.result index 0) known.bitand-hi.result l 0 0 (omega only (known.bitand-hi.range-length, hl)) in
+    let h47 = u_splat_lane 16 47 l known.splat-5.result known.splat-5.ensures.value hl in
+    let heq = u_cmp_lane eqb chars known.splat-5.result known.simd_eq.result l
+        known.simd_eq.ensures.value (omega only (known.ranges.chars-length, hl)) (omega only (known.splat-5.range-length, hl)) in
+    let h253 = u_splat_lane 16 253 l known.splat-6.result known.splat-6.ensures.value hl in
+    let hz6 = u_splat_lane 16 0 l known.splat-7.result known.splat-7.ensures.value hl in
+    let hsel = u_select_lane known.simd_eq.result known.splat-6.result known.splat-7.result known.select-adj.result l
+        known.select-adj.ensures.value
+        (grind only (known.simd_eq.ensures.value, known.ranges.chars-length, known.splat-5.range-length, lengths, hl))
+        (omega only (known.splat-6.range-length, hl)) (omega only (known.splat-7.range-length, hl)) in
+    let hadd1 = u_bin_lane u8.add chars known.swizzle_dyn-off.result known.add.result l
+        known.add.ensures.value (omega only (known.ranges.chars-length, hl)) (omega only (known.swizzle_dyn-off.range-length, hl)) in
+    let hadd2 = u_bin_lane u8.add known.add.result known.select-adj.result known.add-2.result l
+        known.add-2.ensures.value (omega only (known.add.range-length, hl)) (omega only (known.select-adj.range-length, hl)) in
+    (hsound.0,
+     grind only (hadd2, hadd1, hoff, known.from_array-lut_roll.ensures.value, hhi, hsel, heq, h47, h253, hz6, hsound.1))
+
+-- 5. `b64_dec_map_simd_web-returns-clause-ok`
+pub b64_dec_map_simd_web-returns-clause-ok {𝓁} : b64_dec_map_simd_web-returns-clause-ok-goal {𝓁}
+b64_dec_map_simd_web-returns-clause-ok known _ l hl =
+    let chars = known.args.chars in
+    let c = get_or chars l 0 in
+    let hc : c < 256 = known.ranges.chars-lanes l hl in
+    let h15 = u_splat_lane 16 15 l known.splat.result known.splat.ensures.value hl in
+    let hlo_raw = u_bin_lane u8.and chars known.splat.result known.bitand-lo.result l
+        known.bitand-lo.ensures.value (omega only (known.ranges.chars-length, hl)) (omega only (known.splat.range-length, hl)) in
+    let hlo : get_or known.bitand-lo.result l 0 ≡ c % 16 = grind only (hlo_raw, h15, and_15_eq_mod c) in
+    let q = l / 4 in
+    let r = l % 4 in
+    let hq : q < 4 = omega only hl in
+    let hr : r < 4 = omega only hl in
+    let hl_eq : 4 * q + r ≡ l = omega only hl in
+    let hw = has_bytes4_word known.from_le_bytes.result chars q
+        known.from_le_bytes.ensures.value known.ranges.chars-length hq (known.from_le_bytes.range-lanes q hq) in
+    let h4 = u_splat_lane 4 4 q known.splat-2.result known.splat-2.ensures.value hq in
+    let hshr = u_bin_lane u32.shr known.from_le_bytes.result known.splat-2.result known.shr.result q
+        known.shr.ensures.value (omega only (known.from_le_bytes.range-length, hq)) (omega only (known.splat-2.range-length, hq)) in
+    let hto = ap (λ idx. get_or known.to_le_bytes.result idx 0) (sym hl_eq)
+        ∙ has_bytes4_b known.shr.result known.to_le_bytes.result q r
+            known.to_le_bytes.ensures.value known.to_le_bytes.range-length hq hr in
+    let h15b = u_splat_lane 16 15 l known.splat-3.result known.splat-3.ensures.value hl in
+    let hhi_raw = u_bin_lane u8.and known.to_le_bytes.result known.splat-3.result known.bitand-hi.result l
+        known.bitand-hi.ensures.value (omega only (known.to_le_bytes.range-length, hl)) (omega only (known.splat-3.range-length, hl)) in
+    let hnib = u32_shr4_nibble
+        (get_or chars (4 * q) 0) (get_or chars (4 * q + 1) 0) (get_or chars (4 * q + 2) 0) (get_or chars (4 * q + 3) 0) r
+        (known.ranges.chars-lanes (4 * q) (omega only hq))
+        (known.ranges.chars-lanes (4 * q + 1) (omega only hq))
+        (known.ranges.chars-lanes (4 * q + 2) (omega only hq))
+        (known.ranges.chars-lanes (4 * q + 3) (omega only hq)) hr in
+    let h_c_eq : cond (eqb r 0) (get_or chars (4 * q) 0 / 16)
+                   (cond (eqb r 1) (get_or chars (4 * q + 1) 0 / 16)
+                     (cond (eqb r 2) (get_or chars (4 * q + 2) 0 / 16) (get_or chars (4 * q + 3) 0 / 16)))
+                 ≡ c / 16 =
+        fin4_cases {P = λ k. 4 * q + k ≡ l → cond (eqb k 0) (get_or chars (4 * q) 0 / 16)
+            (cond (eqb k 1) (get_or chars (4 * q + 1) 0 / 16)
+              (cond (eqb k 2) (get_or chars (4 * q + 2) 0 / 16) (get_or chars (4 * q + 3) 0 / 16))) ≡ c / 16}
+            (λ e. ap (λ idx. get_or chars idx 0 / 16) (omega only e))
+            (λ e. ap (λ idx. get_or chars idx 0 / 16) (omega only e))
+            (λ e. ap (λ idx. get_or chars idx 0 / 16) (omega only e))
+            (λ e. ap (λ idx. get_or chars idx 0 / 16) (omega only e))
+            r hr hl_eq in
+    let hhi : get_or known.bitand-hi.result l 0 ≡ c / 16 =
+        grind only (hhi_raw, h15b, and_15_eq_mod (get_or known.to_le_bytes.result l 0), hto, hshr, h4, hw, hnib, h_c_eq) in
+    let hsw1 : get_or known.swizzle_dyn.result l 0 ≡ get_or known.from_array-lut_lo.result (get_or known.bitand-lo.result l 0) 0 =
+        ap (λ xs. get_or xs l 0) known.swizzle_dyn.ensures.value
+        ∙ get_or-map-lt (λ index. get_or known.from_array-lut_lo.result index 0) known.bitand-lo.result l 0 0 (omega only (known.bitand-lo.range-length, hl)) in
+    let hsw2 : get_or known.swizzle_dyn-2.result l 0 ≡ get_or known.from_array-lut_hi.result (get_or known.bitand-hi.result l 0) 0 =
+        ap (λ xs. get_or xs l 0) known.swizzle_dyn-2.ensures.value
+        ∙ get_or-map-lt (λ index. get_or known.from_array-lut_hi.result index 0) known.bitand-hi.result l 0 0 (omega only (known.bitand-hi.range-length, hl)) in
+    let herr_lane = u_bin_lane u8.and known.swizzle_dyn.result known.swizzle_dyn-2.result known.bitand-err.result l
+        known.bitand-err.ensures.value (omega only (known.swizzle_dyn.range-length, hl)) (omega only (known.swizzle_dyn-2.range-length, hl)) in
+    let hz0 = u_splat_lane 16 0 l known.splat-4.result known.splat-4.ensures.value hl in
+    let hne = u_ne_lane known.bitand-err.result known.splat-4.result known.simd_ne.result l
+        known.simd_ne.ensures.value (omega only (known.bitand-err.range-length, hl)) (omega only (known.splat-4.range-length, hl)) in
+    let hany_f = sym known.any.ensures.value ∙ known.if-any.is in
+    let hnone = none_set (bools known.simd_ne.result) l hany_f in
+    let herr0 : bit_and (get_or K_DEC_WEB_LO-value (c % 16) 0) (get_or K_DEC_HI-value (c / 16) 0) ≡ 0 =
+        grind only (herr_lane, hsw1, hsw2, known.from_array-lut_lo.ensures.value, known.from_array-lut_hi.ensures.value, hlo, hhi, hne, hz0, hnone) in
+    let hsound = ml_dec_web_sound c hc herr0 in
+    let hoff : get_or known.swizzle_dyn-off.result l 0 ≡ get_or known.from_array-lut_roll.result (get_or known.bitand-hi.result l 0) 0 =
+        ap (λ xs. get_or xs l 0) known.swizzle_dyn-off.ensures.value
+        ∙ get_or-map-lt (λ index. get_or known.from_array-lut_roll.result index 0) known.bitand-hi.result l 0 0 (omega only (known.bitand-hi.range-length, hl)) in
+    let h95 = u_splat_lane 16 95 l known.splat-5.result known.splat-5.ensures.value hl in
+    let heq = u_cmp_lane eqb chars known.splat-5.result known.simd_eq.result l
+        known.simd_eq.ensures.value (omega only (known.ranges.chars-length, hl)) (omega only (known.splat-5.range-length, hl)) in
+    let h33 = u_splat_lane 16 33 l known.splat-6.result known.splat-6.ensures.value hl in
+    let hz6 = u_splat_lane 16 0 l known.splat-7.result known.splat-7.ensures.value hl in
+    let hsel = u_select_lane known.simd_eq.result known.splat-6.result known.splat-7.result known.select-adj.result l
+        known.select-adj.ensures.value
+        (grind only (known.simd_eq.ensures.value, known.ranges.chars-length, known.splat-5.range-length, lengths, hl))
+        (omega only (known.splat-6.range-length, hl)) (omega only (known.splat-7.range-length, hl)) in
+    let hadd1 = u_bin_lane u8.add chars known.swizzle_dyn-off.result known.add.result l
+        known.add.ensures.value (omega only (known.ranges.chars-length, hl)) (omega only (known.swizzle_dyn-off.range-length, hl)) in
+    let hadd2 = u_bin_lane u8.add known.add.result known.select-adj.result known.add-2.result l
+        known.add-2.ensures.value (omega only (known.add.range-length, hl)) (omega only (known.select-adj.range-length, hl)) in
+    (hsound.0,
+     grind only (hadd2, hadd1, hoff, known.from_array-lut_roll.ensures.value, hhi, hsel, heq, h95, h33, hz6, hsound.1))
+
+-- 6. `pack_16_to_12_bytes-returns`
+pub pack_16_to_12_bytes-returns {𝓁} : pack_16_to_12_bytes-returns-goal {𝓁}
+pack_16_to_12_bytes-returns known m hm =
+    let v = known.args.v in
+    let hv = known.requires in
+    let q = m / 3 in
+    let hq : q < 4 = omega only hm in
+    let hw = has_bytes4_word known.from_le_bytes-w.result v q
+        known.from_le_bytes-w.ensures.value known.ranges.v-length hq (known.from_le_bytes-w.range-lanes q hq) in
+    let hm6 = u_splat_lane 4 63 q known.splat-mask6.result known.splat-mask6.ensures.value hq in
+    let hand0 = u_bin_lane u32.and known.from_le_bytes-w.result known.splat-mask6.result known.bitand.result q
+        known.bitand.ensures.value (omega only (known.from_le_bytes-w.range-length, hq)) (omega only (known.splat-mask6.range-length, hq)) in
+    let h18 = u_splat_lane 4 18 q known.splat.result known.splat.ensures.value hq in
+    let hp0 = u_bin_lane u32.shl known.bitand.result known.splat.result known.shl-p0.result q
+        known.shl-p0.ensures.value (omega only (known.bitand.range-length, hq)) (omega only (known.splat.range-length, hq)) in
+    let h8 = u_splat_lane 4 8 q known.splat-2.result known.splat-2.ensures.value hq in
+    let hshr1 = u_bin_lane u32.shr known.from_le_bytes-w.result known.splat-2.result known.shr.result q
+        known.shr.ensures.value (omega only (known.from_le_bytes-w.range-length, hq)) (omega only (known.splat-2.range-length, hq)) in
+    let hand1 = u_bin_lane u32.and known.shr.result known.splat-mask6.result known.bitand-2.result q
+        known.bitand-2.ensures.value (omega only (known.shr.range-length, hq)) (omega only (known.splat-mask6.range-length, hq)) in
+    let h12 = u_splat_lane 4 12 q known.splat-3.result known.splat-3.ensures.value hq in
+    let hp1 = u_bin_lane u32.shl known.bitand-2.result known.splat-3.result known.shl-p1.result q
+        known.shl-p1.ensures.value (omega only (known.bitand-2.range-length, hq)) (omega only (known.splat-3.range-length, hq)) in
+    let h16 = u_splat_lane 4 16 q known.splat-4.result known.splat-4.ensures.value hq in
+    let hshr2 = u_bin_lane u32.shr known.from_le_bytes-w.result known.splat-4.result known.shr-2.result q
+        known.shr-2.ensures.value (omega only (known.from_le_bytes-w.range-length, hq)) (omega only (known.splat-4.range-length, hq)) in
+    let hand2 = u_bin_lane u32.and known.shr-2.result known.splat-mask6.result known.bitand-3.result q
+        known.bitand-3.ensures.value (omega only (known.shr-2.range-length, hq)) (omega only (known.splat-mask6.range-length, hq)) in
+    let h6 = u_splat_lane 4 6 q known.splat-5.result known.splat-5.ensures.value hq in
+    let hp2 = u_bin_lane u32.shl known.bitand-3.result known.splat-5.result known.shl-p2.result q
+        known.shl-p2.ensures.value (omega only (known.bitand-3.range-length, hq)) (omega only (known.splat-5.range-length, hq)) in
+    let h24 = u_splat_lane 4 24 q known.splat-6.result known.splat-6.ensures.value hq in
+    let hp3 = u_bin_lane u32.shr known.from_le_bytes-w.result known.splat-6.result known.shr-p3.result q
+        known.shr-p3.ensures.value (omega only (known.from_le_bytes-w.range-length, hq)) (omega only (known.splat-6.range-length, hq)) in
+    let hadd01 = u_bin_lane u32.add known.shl-p0.result known.shl-p1.result known.add.result q
+        known.add.ensures.value (omega only (known.shl-p0.range-length, hq)) (omega only (known.shl-p1.range-length, hq)) in
+    let hadd23 = u_bin_lane u32.add known.shl-p2.result known.shr-p3.result known.add-2.result q
+        known.add-2.ensures.value (omega only (known.shl-p2.range-length, hq)) (omega only (known.shr-p3.range-length, hq)) in
+    let hbe = u_bin_lane u32.add known.add.result known.add-2.result known.add-be.result q
+        known.add-be.ensures.value (omega only (known.add.range-length, hq)) (omega only (known.add-2.range-length, hq)) in
+    let x = get_or known.from_le_bytes-w.result q 0 in
+    let ha0 = and_63_eq_mod x in
+    let ha1 = and_63_eq_mod (x / 256) in
+    let ha2 = and_63_eq_mod (x / 65536) in
+    let hpk = u32_pack_word
+        (get_or v (4 * q) 0) (get_or v (4 * q + 1) 0) (get_or v (4 * q + 2) 0) (get_or v (4 * q + 3) 0)
+        (hv (4 * q) (omega only hq)) (hv (4 * q + 1) (omega only hq))
+        (hv (4 * q + 2) (omega only hq)) (hv (4 * q + 3) (omega only hq)) in
+    let hb0 = has_bytes4_b known.add-be.result known.to_le_bytes.result q 0
+        known.to_le_bytes.ensures.value known.to_le_bytes.range-length hq omega in
+    let hb1 = has_bytes4_b known.add-be.result known.to_le_bytes.result q 1
+        known.to_le_bytes.ensures.value known.to_le_bytes.range-length hq omega in
+    let hb2 = has_bytes4_b known.add-be.result known.to_le_bytes.result q 2
+        known.to_le_bytes.ensures.value known.to_le_bytes.range-length hq omega in
+    let hsw : get_or known.swizzle_dyn.result m 0 ≡ get_or known.to_le_bytes.result (get_or known.from_array.result m 0) 0 =
+        ap (λ xs. get_or xs m 0) known.swizzle_dyn.ensures.value
+        ∙ get_or-map-lt (λ index. get_or known.to_le_bytes.result index 0) known.from_array.result m 0 0
+            (omega only (known.from_array.range-length, hm)) in
+    let h_arr = known.from_array.ensures.value in
+    let h_idx : get_or known.from_array.result m 0 ≡ 4 * q + (2 - m % 3) =
+        fin16_cases {P = λ k. k < 12 → get_or known.from_array.result k 0 ≡ 4 * (k / 3) + (2 - k % 3)}
+            (λ _. grind only h_arr) (λ _. grind only h_arr) (λ _. grind only h_arr) (λ _. grind only h_arr)
+            (λ _. grind only h_arr) (λ _. grind only h_arr) (λ _. grind only h_arr) (λ _. grind only h_arr)
+            (λ _. grind only h_arr) (λ _. grind only h_arr) (λ _. grind only h_arr) (λ _. grind only h_arr)
+            (λ h. absurd (omega only h)) (λ h. absurd (omega only h))
+            (λ h. absurd (omega only h)) (λ h. absurd (omega only h))
+            m (omega only hm) hm in
+    let h_mrem : (m % 3 ≡ 0) ⊎ ((m % 3 ≡ 1) ⊎ (m % 3 ≡ 2)) = omega in
+    elim h_mrem
+        [ inl r0 ↦ grind only (hsw, h_idx, r0, hb2, hbe, hadd01, hadd23, hp0, hp1, hp2, hp3,
+                               hand0, hand1, hand2, hshr1, hshr2, hm6, h18, h8, h12, h16, h6, h24, ha0, ha1, ha2, hw, hpk.0)
+        | inr r12 ↦ elim r12
+            [ inl r1 ↦ grind only (hsw, h_idx, r1, hb1, hbe, hadd01, hadd23, hp0, hp1, hp2, hp3,
+                                   hand0, hand1, hand2, hshr1, hshr2, hm6, h18, h8, h12, h16, h6, h24, ha0, ha1, ha2, hw, hpk.1)
+            | inr r2 ↦
+                let hb0' : get_or known.to_le_bytes.result (4 * q + 0) 0 ≡ get_or known.add-be.result q 0 % 256 = hb0 ∙ omega in
+                grind only (hsw, h_idx, r2, hb0', hbe, hadd01, hadd23, hp0, hp1, hp2, hp3,
+                            hand0, hand1, hand2, hshr1, hshr2, hm6, h18, h8, h12, h16, h6, h24, ha0, ha1, ha2, hw, hpk.2)
+            ]
+        ]
+
+-- 7. `b64_encode_blocks_opt-simd-preserved`
+pub b64_encode_blocks_opt-simd-preserved {𝓁} : b64_encode_blocks_opt-simd-preserved-goal {𝓁}
+b64_encode_blocks_opt-simd-preserved known =
+    let inv = known.simd.invariant in
+    let g0 = known.simd.g in
+    let src0 = known.args.src.now in
+    let s0 = known.s.result in
+    let d0 = known.d.result in
+    let dst1 = known.borrow-store_u8x16.new in
+    let v = known.load_u8x16-v.result in
+    (omega only (inv.0, known.simd-test.is, known.g.is),
+     known.store_u8x16.ensures.len ∙ inv.1,
+     λ i hi.
+        let cases : (i < d0) ⊎ (d0 ≤ i) = omega in
+        elim cases
+            [ inl lt ↦
+                known.store_u8x16.ensures.before i lt
+                ∙ inv.2 i (omega only (lt, known.d.is))
+            | inr ge ↦
+                let l = i - d0 in
+                let hl : l < 16 = omega only (ge, hi, known.d.is, known.g.is) in
+                let h_eq_i : d0 + l ≡ i = omega only ge in
+                let h_st : get_or dst1 i 0 ≡ get_or known.b64_enc_map_simd_std-enc.result l 0 =
+                    ap (λ k. get_or dst1 k 0) (sym h_eq_i) ∙ known.store_u8x16.ensures.inside l hl in
+                let h_enc = known.b64_enc_map_simd_std-enc.ensures.value l hl in
+                let h_idx = known.unpack_12_to_16_indices-idx.ensures.value l hl in
+                let h_b0 = known.load_u8x16-v.ensures.value (3 * (l / 4)) (omega only hl) in
+                let h_b1 = known.load_u8x16-v.ensures.value (3 * (l / 4) + 1) (omega only hl) in
+                let h_b2 = known.load_u8x16-v.ensures.value (3 * (l / 4) + 2) (omega only hl) in
+                let h_k0 : s0 + 3 * (l / 4) ≡ 3 * (i / 4) = omega only (known.s.is, known.d.is, h_eq_i) in
+                let h_k1 : s0 + (3 * (l / 4) + 1) ≡ 3 * (i / 4) + 1 = omega only (known.s.is, known.d.is, h_eq_i) in
+                let h_k2 : s0 + (3 * (l / 4) + 2) ≡ 3 * (i / 4) + 2 = omega only (known.s.is, known.d.is, h_eq_i) in
+                let h_rem : l % 4 ≡ i % 4 = omega only (known.d.is, h_eq_i) in
+                grind only (h_st, h_enc, h_idx, h_b0, h_b1, h_b2, h_k0, h_k1, h_k2, h_rem)
+            ])
+
+-- 8. `b64_encode_blocks_opt-tail-preserved`
+pub b64_encode_blocks_opt-tail-preserved {𝓁} : b64_encode_blocks_opt-tail-preserved-goal {𝓁}
+b64_encode_blocks_opt-tail-preserved known =
+    let inv = known.tail.invariant in
+    let hg = known.tail-test.is in
+    let g0 = known.tail.g in
+    let dst0 = known.tail.dst in
+    let src0 = known.args.src.now in
+    let hlen0 : length dst0 ≡ length known.args.dst.old = inv.1 in
+    let b0 = known.element-src.value in
+    let b1 = known.element-src-2.value in
+    let b2 = known.element-src-3.value in
+    let hb0 : get_or src0 (3 * g0) 0 ≡ b0 =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result b0 known.element-src.is) in
+    let hb1 : get_or src0 (3 * g0 + 1) 0 ≡ b1 =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) b1 known.element-src-2.is) in
+    let hb2 : get_or src0 (3 * g0 + 2) 0 ≡ b2 =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) b2 known.element-src-3.is) in
+    let hi0 : known.i0.result ≡ b0 / 4 = known.i0.is in
+    let hi1 : known.i1.result ≡ (b0 % 4) * 16 + b1 / 16 =
+        known.i1.is ∙ enc_idx1_pack b0 b1 known.ranges-b0.b0 known.ranges-b1.b1 in
+    let hi2 : known.i2.result ≡ (b1 % 16) * 4 + b2 / 64 =
+        known.i2.is ∙ enc_idx2_pack b1 b2 known.ranges-b1.b1 known.ranges-b2.b2 in
+    let hi3 : known.i3.result ≡ b2 % 64 = known.i3.is ∙ enc_idx3_mask b2 in
+    let hc0 : known.element-value.value ≡ b64_enc_char_spec known.i0.result =
+        get_elem_to_get_or K_BASE64_STD-value known.i0.result known.element-value.value known.element-value.is
+        ∙ enc_std_lut_eq known.i0.result (omega only (hi0, known.ranges-b0.b0)) in
+    let hc1 : known.element-value-2.value ≡ b64_enc_char_spec known.i1.result =
+        get_elem_to_get_or K_BASE64_STD-value known.i1.result known.element-value-2.value known.element-value-2.is
+        ∙ enc_std_lut_eq known.i1.result (omega only (hi1, known.ranges-b1.b1)) in
+    let hc2 : known.element-value-3.value ≡ b64_enc_char_spec known.i2.result =
+        get_elem_to_get_or K_BASE64_STD-value known.i2.result known.element-value-3.value known.element-value-3.is
+        ∙ enc_std_lut_eq known.i2.result (omega only (hi2, known.ranges-b2.b2)) in
+    let hc3 : known.element-value-4.value ≡ b64_enc_char_spec known.i3.result =
+        get_elem_to_get_or K_BASE64_STD-value known.i3.result known.element-value-4.value known.element-value-4.is
+        ∙ enc_std_lut_eq known.i3.result (omega only hi3) in
+    let f = b64_enc_out_spec src0 in
+    let d0 = known.d.result in
+    let dst1 = set dst0 d0 known.element-value.value in
+    let dst2 = set dst1 (d0 + 1) known.element-value-2.value in
+    let dst3 = set dst2 (d0 + 2) known.element-value-3.value in
+    let hlen1 : length dst1 ≡ length dst0 = grind only (lengths) in
+    let hlen2 : length dst2 ≡ length dst0 = grind only (lengths) in
+    let hlen3 : length dst3 ≡ length dst0 = grind only (lengths) in
+    let hf0 : known.element-value.value ≡ f d0 = grind only (hc0, hi0, hb0, known.d.is) in
+    let hf1 : known.element-value-2.value ≡ f (d0 + 1) = grind only (hc1, hi1, hb0, hb1, known.d.is) in
+    let hf2 : known.element-value-3.value ≡ f (d0 + 2) = grind only (hc2, hi2, hb1, hb2, known.d.is) in
+    let hf3 : known.element-value-4.value ≡ f (d0 + 3) = grind only (hc3, hi3, hb2, known.d.is) in
+    let hprev0 : (j : ℕ) → j < d0 → get_or dst0 j 0 ≡ f j = λ j hj. inv.2 j (omega only (hj, known.d.is)) in
+    let hprev1 : (j : ℕ) → j < d0 + 1 → get_or dst1 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst0 f d0 known.element-value.value j (omega only (hlen0, known.requires, hg, known.d.is)) hj hf0 hprev0 in
+    let hprev2 : (j : ℕ) → j < d0 + 2 → get_or dst2 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst1 f (d0 + 1) known.element-value-2.value j (omega only (hlen1, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf1 hprev1 in
+    let hprev3 : (j : ℕ) → j < d0 + 3 → get_or dst3 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst2 f (d0 + 2) known.element-value-3.value j (omega only (hlen2, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf2 hprev2 in
+    (omega only (inv.0, hg, known.g.is),
+     grind only (hlen0, lengths),
+     λ i hi. get_or_set_step dst3 f (d0 + 3) known.element-value-4.value i (omega only (hlen3, hlen0, known.requires, hg, known.d.is)) (omega only (hi, known.d.is, known.g.is)) hf3 hprev3)
+
+-- 9. `b64_encode_web_blocks_opt-simd-preserved`
+pub b64_encode_web_blocks_opt-simd-preserved {𝓁} : b64_encode_web_blocks_opt-simd-preserved-goal {𝓁}
+b64_encode_web_blocks_opt-simd-preserved known =
+    let inv = known.simd.invariant in
+    let g0 = known.simd.g in
+    let src0 = known.args.src.now in
+    let s0 = known.s.result in
+    let d0 = known.d.result in
+    let dst1 = known.borrow-store_u8x16.new in
+    let v = known.load_u8x16-v.result in
+    (omega only (inv.0, known.simd-test.is, known.g.is),
+     known.store_u8x16.ensures.len ∙ inv.1,
+     λ i hi.
+        let cases : (i < d0) ⊎ (d0 ≤ i) = omega in
+        elim cases
+            [ inl lt ↦
+                known.store_u8x16.ensures.before i lt
+                ∙ inv.2 i (omega only (lt, known.d.is))
+            | inr ge ↦
+                let l = i - d0 in
+                let hl : l < 16 = omega only (ge, hi, known.d.is, known.g.is) in
+                let h_eq_i : d0 + l ≡ i = omega only ge in
+                let h_st : get_or dst1 i 0 ≡ get_or known.b64_enc_map_simd_web-enc.result l 0 =
+                    ap (λ k. get_or dst1 k 0) (sym h_eq_i) ∙ known.store_u8x16.ensures.inside l hl in
+                let h_enc = known.b64_enc_map_simd_web-enc.ensures.value l hl in
+                let h_idx = known.unpack_12_to_16_indices-idx.ensures.value l hl in
+                let h_b0 = known.load_u8x16-v.ensures.value (3 * (l / 4)) (omega only hl) in
+                let h_b1 = known.load_u8x16-v.ensures.value (3 * (l / 4) + 1) (omega only hl) in
+                let h_b2 = known.load_u8x16-v.ensures.value (3 * (l / 4) + 2) (omega only hl) in
+                let h_k0 : s0 + 3 * (l / 4) ≡ 3 * (i / 4) = omega only (known.s.is, known.d.is, h_eq_i) in
+                let h_k1 : s0 + (3 * (l / 4) + 1) ≡ 3 * (i / 4) + 1 = omega only (known.s.is, known.d.is, h_eq_i) in
+                let h_k2 : s0 + (3 * (l / 4) + 2) ≡ 3 * (i / 4) + 2 = omega only (known.s.is, known.d.is, h_eq_i) in
+                let h_rem : l % 4 ≡ i % 4 = omega only (known.d.is, h_eq_i) in
+                grind only (h_st, h_enc, h_idx, h_b0, h_b1, h_b2, h_k0, h_k1, h_k2, h_rem)
+            ])
+
+-- 10. `b64_encode_web_blocks_opt-tail-preserved`
+pub b64_encode_web_blocks_opt-tail-preserved {𝓁} : b64_encode_web_blocks_opt-tail-preserved-goal {𝓁}
+b64_encode_web_blocks_opt-tail-preserved known =
+    let inv = known.tail.invariant in
+    let hg = known.tail-test.is in
+    let g0 = known.tail.g in
+    let dst0 = known.tail.dst in
+    let src0 = known.args.src.now in
+    let hlen0 : length dst0 ≡ length known.args.dst.old = inv.1 in
+    let b0 = known.element-src.value in
+    let b1 = known.element-src-2.value in
+    let b2 = known.element-src-3.value in
+    let hb0 : get_or src0 (3 * g0) 0 ≡ b0 =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result b0 known.element-src.is) in
+    let hb1 : get_or src0 (3 * g0 + 1) 0 ≡ b1 =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) b1 known.element-src-2.is) in
+    let hb2 : get_or src0 (3 * g0 + 2) 0 ≡ b2 =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) b2 known.element-src-3.is) in
+    let hi0 : known.i0.result ≡ b0 / 4 = known.i0.is in
+    let hi1 : known.i1.result ≡ (b0 % 4) * 16 + b1 / 16 =
+        known.i1.is ∙ enc_idx1_pack b0 b1 known.ranges-b0.b0 known.ranges-b1.b1 in
+    let hi2 : known.i2.result ≡ (b1 % 16) * 4 + b2 / 64 =
+        known.i2.is ∙ enc_idx2_pack b1 b2 known.ranges-b1.b1 known.ranges-b2.b2 in
+    let hi3 : known.i3.result ≡ b2 % 64 = known.i3.is ∙ enc_idx3_mask b2 in
+    let hc0 : known.element-value.value ≡ b64_enc_web_char_spec known.i0.result =
+        get_elem_to_get_or K_BASE64_WEB-value known.i0.result known.element-value.value known.element-value.is
+        ∙ enc_web_lut_eq known.i0.result (omega only (hi0, known.ranges-b0.b0)) in
+    let hc1 : known.element-value-2.value ≡ b64_enc_web_char_spec known.i1.result =
+        get_elem_to_get_or K_BASE64_WEB-value known.i1.result known.element-value-2.value known.element-value-2.is
+        ∙ enc_web_lut_eq known.i1.result (omega only (hi1, known.ranges-b1.b1)) in
+    let hc2 : known.element-value-3.value ≡ b64_enc_web_char_spec known.i2.result =
+        get_elem_to_get_or K_BASE64_WEB-value known.i2.result known.element-value-3.value known.element-value-3.is
+        ∙ enc_web_lut_eq known.i2.result (omega only (hi2, known.ranges-b2.b2)) in
+    let hc3 : known.element-value-4.value ≡ b64_enc_web_char_spec known.i3.result =
+        get_elem_to_get_or K_BASE64_WEB-value known.i3.result known.element-value-4.value known.element-value-4.is
+        ∙ enc_web_lut_eq known.i3.result (omega only hi3) in
+    let f = b64_enc_web_out_spec src0 in
+    let d0 = known.d.result in
+    let dst1 = set dst0 d0 known.element-value.value in
+    let dst2 = set dst1 (d0 + 1) known.element-value-2.value in
+    let dst3 = set dst2 (d0 + 2) known.element-value-3.value in
+    let hlen1 : length dst1 ≡ length dst0 = grind only (lengths) in
+    let hlen2 : length dst2 ≡ length dst0 = grind only (lengths) in
+    let hlen3 : length dst3 ≡ length dst0 = grind only (lengths) in
+    let hf0 : known.element-value.value ≡ f d0 = grind only (hc0, hi0, hb0, known.d.is) in
+    let hf1 : known.element-value-2.value ≡ f (d0 + 1) = grind only (hc1, hi1, hb0, hb1, known.d.is) in
+    let hf2 : known.element-value-3.value ≡ f (d0 + 2) = grind only (hc2, hi2, hb1, hb2, known.d.is) in
+    let hf3 : known.element-value-4.value ≡ f (d0 + 3) = grind only (hc3, hi3, hb2, known.d.is) in
+    let hprev0 : (j : ℕ) → j < d0 → get_or dst0 j 0 ≡ f j = λ j hj. inv.2 j (omega only (hj, known.d.is)) in
+    let hprev1 : (j : ℕ) → j < d0 + 1 → get_or dst1 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst0 f d0 known.element-value.value j (omega only (hlen0, known.requires, hg, known.d.is)) hj hf0 hprev0 in
+    let hprev2 : (j : ℕ) → j < d0 + 2 → get_or dst2 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst1 f (d0 + 1) known.element-value-2.value j (omega only (hlen1, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf1 hprev1 in
+    let hprev3 : (j : ℕ) → j < d0 + 3 → get_or dst3 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst2 f (d0 + 2) known.element-value-3.value j (omega only (hlen2, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf2 hprev2 in
+    (omega only (inv.0, hg, known.g.is),
+     grind only (hlen0, lengths),
+     λ i hi. get_or_set_step dst3 f (d0 + 3) known.element-value-4.value i (omega only (hlen3, hlen0, known.requires, hg, known.d.is)) (omega only (hi, known.d.is, known.g.is)) hf3 hprev3)
+
+-- 11. `b64_decode_blocks_opt-simd-preserved`
+pub b64_decode_blocks_opt-simd-preserved {𝓁} : b64_decode_blocks_opt-simd-preserved-goal {𝓁}
+b64_decode_blocks_opt-simd-preserved known =
+    let inv = known.simd.invariant in
+    let g0 = known.simd.g in
+    let src0 = known.args.src.now in
+    let s0 = known.s.result in
+    let d0 = known.d.result in
+    let dst1 = known.borrow-store_u8x16.new in
+    let hmap = known.b64_dec_map_simd_std-mapped.ensures.ok known.if-not-mapped.is in
+    let hvalid16 : (l : ℕ) → l < 16 → b64_val_spec (get_or src0 (4 * g0 + l) 0) < 64 =
+        λ l hl.
+            let hld = known.load_u8x16-chars.ensures.value l hl in
+            let hm = (hmap l hl).0 in
+            grind only (hm, hld, known.s.is) in
+    let heq_len : 4 * known.g.result ≡ 4 * g0 + 16 = omega only known.g.is in
+    let hv_new : b64_all_valid src0 (4 * known.g.result) ≡ true =
+        ap (b64_all_valid src0) heq_len
+        ∙ b64_all_valid_step_n src0 (4 * g0) 16 inv.2 hvalid16 in
+    (omega only (inv.0, known.simd-test.is, known.g.is),
+     known.store_u8x16.ensures.len ∙ inv.1,
+     hv_new,
+     λ i hi.
+        let cases : (i < d0) ⊎ (d0 ≤ i) = omega in
+        elim cases
+            [ inl lt ↦
+                known.store_u8x16.ensures.before i lt
+                ∙ inv.3 i (omega only (lt, known.d.is))
+            | inr ge ↦
+                let m = i - d0 in
+                let hm : m < 12 = omega only (ge, hi, known.d.is, known.g.is) in
+                let h_eq_i : d0 + m ≡ i = omega only ge in
+                let h_st : get_or dst1 i 0 ≡ get_or known.pack_16_to_12_bytes-packed.result m 0 =
+                    ap (λ k. get_or dst1 k 0) (sym h_eq_i) ∙ known.store_u8x16.ensures.inside m (omega only hm) in
+                let h_pk = known.pack_16_to_12_bytes-packed.ensures.value m hm in
+                let q = 4 * (m / 3) in
+                let hv0 = (hmap q (omega only hm)).1 in
+                let hv1 = (hmap (q + 1) (omega only hm)).1 in
+                let hv2 = (hmap (q + 2) (omega only hm)).1 in
+                let hv3 = (hmap (q + 3) (omega only hm)).1 in
+                let hl0 = known.load_u8x16-chars.ensures.value q (omega only hm) in
+                let hl1 = known.load_u8x16-chars.ensures.value (q + 1) (omega only hm) in
+                let hl2 = known.load_u8x16-chars.ensures.value (q + 2) (omega only hm) in
+                let hl3 = known.load_u8x16-chars.ensures.value (q + 3) (omega only hm) in
+                let hk0 : s0 + q ≡ 4 * (i / 3) = omega only (known.s.is, known.d.is, h_eq_i) in
+                let hk1 : s0 + (q + 1) ≡ 4 * (i / 3) + 1 = omega only (known.s.is, known.d.is, h_eq_i) in
+                let hk2 : s0 + (q + 2) ≡ 4 * (i / 3) + 2 = omega only (known.s.is, known.d.is, h_eq_i) in
+                let hk3 : s0 + (q + 3) ≡ 4 * (i / 3) + 3 = omega only (known.s.is, known.d.is, h_eq_i) in
+                let hrem : m % 3 ≡ i % 3 = omega only (known.d.is, h_eq_i) in
+                grind only (h_st, h_pk, hv0, hv1, hv2, hv3, hl0, hl1, hl2, hl3, hk0, hk1, hk2, hk3, hrem)
+            ])
+
+-- 12. `b64_decode_blocks_opt-returns-then-v0-ne0-clause-stop`
+pub b64_decode_blocks_opt-returns-then-v0-ne0-clause-stop {𝓁} : b64_decode_blocks_opt-returns-then-v0-ne0-clause-stop-goal {𝓁}
+b64_decode_blocks_opt-returns-then-v0-ne0-clause-stop known _ =
+    let g0 = known.tail.g in
+    let src0 = known.args.src.now in
+    let s0 = get_or src0 (4 * g0) 0 in
+    let s1 = get_or src0 (4 * g0 + 1) 0 in
+    let s2 = get_or src0 (4 * g0 + 2) 0 in
+    let s3 = get_or src0 (4 * g0 + 3) 0 in
+    let hs0 : s0 ≡ known.element-src.value =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result known.element-src.value known.element-src.is) in
+    let hs1 : s1 ≡ known.element-src-2.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) known.element-src-2.value known.element-src-2.is) in
+    let hs2 : s2 ≡ known.element-src-3.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) known.element-src-3.value known.element-src-3.is) in
+    let hs3 : s3 ≡ known.element-src-4.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 3) known.element-src-4.value known.element-src-4.is) in
+    let hv0 : known.element-value.value ≡ b64_val_spec s0 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src.value known.element-value.value known.element-value.is
+        ∙ dec_std_lut_eq known.element-src.value known.ranges-src.value ∙ ap b64_val_spec (sym hs0) in
+    let hv1 : known.element-value-2.value ≡ b64_val_spec s1 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-2.value known.element-value-2.value known.element-value-2.is
+        ∙ dec_std_lut_eq known.element-src-2.value known.ranges-src-2.value ∙ ap b64_val_spec (sym hs1) in
+    let hv2 : known.element-value-3.value ≡ b64_val_spec s2 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-3.value known.element-value-3.value known.element-value-3.is
+        ∙ dec_std_lut_eq known.element-src-3.value known.ranges-src-3.value ∙ ap b64_val_spec (sym hs2) in
+    let hv3 : known.element-value-4.value ≡ b64_val_spec s3 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-4.value known.element-value-4.value known.element-value-4.is
+        ∙ dec_std_lut_eq known.element-src-4.value known.ranges-src-4.value ∙ ap b64_val_spec (sym hs3) in
+    let hor = b64_or_invalid4_exact (b64_val_spec s0) (b64_val_spec s1) (b64_val_spec s2) (b64_val_spec s3)
+        (b64_val_spec_range s0) (b64_val_spec_range s1) (b64_val_spec_range s2) (b64_val_spec_range s3) in
+    let hf : (ltb (b64_val_spec s0) 64 && ltb (b64_val_spec s1) 64 && ltb (b64_val_spec s2) 64 && ltb (b64_val_spec s3) 64) ≡ false =
+        sym hor ∙ grind only (known.if-v0-ne0.is, hv0, hv1, hv2, hv3) in
+    elim (or4_bad_witness (b64_val_spec s0) (b64_val_spec s1) (b64_val_spec s2) (b64_val_spec s3) hf)
+        [ inl b0 ↦ b64_all_valid_false_of src0 (4 * g0 + 4) (4 * g0) omega b0
+        | inr r1 ↦ elim r1
+            [ inl b1 ↦ b64_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 1) omega b1
+            | inr r2 ↦ elim r2
+                [ inl b2 ↦ b64_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 2) omega b2
+                | inr b3 ↦ b64_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 3) omega b3
+                ]
+            ]
+        ]
+
+-- 13. `b64_decode_blocks_opt-tail-preserved`
+pub b64_decode_blocks_opt-tail-preserved {𝓁} : b64_decode_blocks_opt-tail-preserved-goal {𝓁}
+b64_decode_blocks_opt-tail-preserved known =
+    let inv = known.tail.invariant in
+    let hg = known.tail-test.is in
+    let g0 = known.tail.g in
+    let dst0 = known.tail.dst in
+    let src0 = known.args.src.now in
+    let hlen0 : length dst0 ≡ length known.args.dst.old = inv.1 in
+    let s0 = get_or src0 (4 * g0) 0 in
+    let s1 = get_or src0 (4 * g0 + 1) 0 in
+    let s2 = get_or src0 (4 * g0 + 2) 0 in
+    let s3 = get_or src0 (4 * g0 + 3) 0 in
+    let hs0 : s0 ≡ known.element-src.value =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result known.element-src.value known.element-src.is) in
+    let hs1 : s1 ≡ known.element-src-2.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) known.element-src-2.value known.element-src-2.is) in
+    let hs2 : s2 ≡ known.element-src-3.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) known.element-src-3.value known.element-src-3.is) in
+    let hs3 : s3 ≡ known.element-src-4.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 3) known.element-src-4.value known.element-src-4.is) in
+    let v0 = known.element-value.value in
+    let v1 = known.element-value-2.value in
+    let v2 = known.element-value-3.value in
+    let v3 = known.element-value-4.value in
+    let hv0 : v0 ≡ b64_val_spec s0 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src.value v0 known.element-value.is
+        ∙ dec_std_lut_eq known.element-src.value known.ranges-src.value ∙ ap b64_val_spec (sym hs0) in
+    let hv1 : v1 ≡ b64_val_spec s1 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-2.value v1 known.element-value-2.is
+        ∙ dec_std_lut_eq known.element-src-2.value known.ranges-src-2.value ∙ ap b64_val_spec (sym hs1) in
+    let hv2 : v2 ≡ b64_val_spec s2 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-3.value v2 known.element-value-3.is
+        ∙ dec_std_lut_eq known.element-src-3.value known.ranges-src-3.value ∙ ap b64_val_spec (sym hs2) in
+    let hv3 : v3 ≡ b64_val_spec s3 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-4.value v3 known.element-value-4.is
+        ∙ dec_std_lut_eq known.element-src-4.value known.ranges-src-4.value ∙ ap b64_val_spec (sym hs3) in
+    let hor = b64_or_invalid4_exact (b64_val_spec s0) (b64_val_spec s1) (b64_val_spec s2) (b64_val_spec s3)
+        (b64_val_spec_range s0) (b64_val_spec_range s1) (b64_val_spec_range s2) (b64_val_spec_range s3) in
+    let hok : eqb (bit_and (bit_or (bit_or (b64_val_spec s0) (b64_val_spec s1)) (bit_or (b64_val_spec s2) (b64_val_spec s3))) 128) 0 ≡ true =
+        grind only (known.if-v0-ne0.is, hv0, hv1, hv2, hv3) in
+    let hlt0 : b64_val_spec s0 < 64 = grind only (hor, hok) in
+    let hlt1 : b64_val_spec s1 < 64 = grind only (hor, hok) in
+    let hlt2 : b64_val_spec s2 < 64 = grind only (hor, hok) in
+    let hlt3 : b64_val_spec s3 < 64 = grind only (hor, hok) in
+    let hv_step1 = b64_all_valid_step_at src0 (4 * g0) (4 * g0 + 1) omega inv.2 hlt0 in
+    let hv_step2 = b64_all_valid_step_at src0 (4 * g0 + 1) (4 * g0 + 2) omega hv_step1 hlt1 in
+    let hv_step3 = b64_all_valid_step_at src0 (4 * g0 + 2) (4 * g0 + 3) omega hv_step2 hlt2 in
+    let hv_step4 = b64_all_valid_step_at src0 (4 * g0 + 3) (4 * known.g.result) (omega only known.g.is) hv_step3 hlt3 in
+    let o0 = bit_or ((v0 * 4) % 256) (v1 / 16) in
+    let o1 = bit_or (((bit_and v1 15) * 16) % 256) (v2 / 4) in
+    let o2 = bit_or (((bit_and v2 3) * 64) % 256) v3 in
+    let f = b64_out_byte_spec src0 in
+    let d0 = known.d.result in
+    let hf0 : o0 ≡ f d0 = grind only (hv0, hv1, b64_pack0 (b64_val_spec s0) (b64_val_spec s1) hlt0 hlt1, known.d.is) in
+    let hf1 : o1 ≡ f (d0 + 1) = grind only (hv1, hv2, b64_pack1 (b64_val_spec s1) (b64_val_spec s2) hlt1 hlt2, known.d.is) in
+    let hf2 : o2 ≡ f (d0 + 2) = grind only (hv2, hv3, b64_pack2 (b64_val_spec s2) (b64_val_spec s3) hlt2 hlt3, known.d.is) in
+    let dst1 = set dst0 d0 o0 in
+    let dst2 = set dst1 (d0 + 1) o1 in
+    let hlen1 : length dst1 ≡ length dst0 = grind only (lengths) in
+    let hlen2 : length dst2 ≡ length dst0 = grind only (lengths) in
+    let hprev0 : (j : ℕ) → j < d0 → get_or dst0 j 0 ≡ f j = λ j hj. inv.3 j (omega only (hj, known.d.is)) in
+    let hprev1 : (j : ℕ) → j < d0 + 1 → get_or dst1 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst0 f d0 o0 j (omega only (hlen0, known.requires, hg, known.d.is)) hj hf0 hprev0 in
+    let hprev2 : (j : ℕ) → j < d0 + 2 → get_or dst2 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst1 f (d0 + 1) o1 j (omega only (hlen1, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf1 hprev1 in
+    (omega only (inv.0, hg, known.g.is),
+     grind only (hlen0, lengths),
+     hv_step4,
+     λ i hi. get_or_set_step dst2 f (d0 + 2) o2 i (omega only (hlen2, hlen0, known.requires, hg, known.d.is)) (omega only (hi, known.d.is, known.g.is)) hf2 hprev2)
+
+-- 14. `b64_decode_web_blocks_opt-simd-preserved`
+pub b64_decode_web_blocks_opt-simd-preserved {𝓁} : b64_decode_web_blocks_opt-simd-preserved-goal {𝓁}
+b64_decode_web_blocks_opt-simd-preserved known =
+    let inv = known.simd.invariant in
+    let g0 = known.simd.g in
+    let src0 = known.args.src.now in
+    let s0 = known.s.result in
+    let d0 = known.d.result in
+    let dst1 = known.borrow-store_u8x16.new in
+    let hmap = known.b64_dec_map_simd_web-mapped.ensures.ok known.if-not-mapped.is in
+    let hvalid16 : (l : ℕ) → l < 16 → b64_web_val_spec (get_or src0 (4 * g0 + l) 0) < 64 =
+        λ l hl.
+            let hld = known.load_u8x16-chars.ensures.value l hl in
+            let hm = (hmap l hl).0 in
+            grind only (hm, hld, known.s.is) in
+    let heq_len : 4 * known.g.result ≡ 4 * g0 + 16 = omega only known.g.is in
+    let hv_new : b64_web_all_valid src0 (4 * known.g.result) ≡ true =
+        ap (b64_web_all_valid src0) heq_len
+        ∙ b64_web_all_valid_step_n src0 (4 * g0) 16 inv.2 hvalid16 in
+    (omega only (inv.0, known.simd-test.is, known.g.is),
+     known.store_u8x16.ensures.len ∙ inv.1,
+     hv_new,
+     λ i hi.
+        let cases : (i < d0) ⊎ (d0 ≤ i) = omega in
+        elim cases
+            [ inl lt ↦
+                known.store_u8x16.ensures.before i lt
+                ∙ inv.3 i (omega only (lt, known.d.is))
+            | inr ge ↦
+                let m = i - d0 in
+                let hm : m < 12 = omega only (ge, hi, known.d.is, known.g.is) in
+                let h_eq_i : d0 + m ≡ i = omega only ge in
+                let h_st : get_or dst1 i 0 ≡ get_or known.pack_16_to_12_bytes-packed.result m 0 =
+                    ap (λ k. get_or dst1 k 0) (sym h_eq_i) ∙ known.store_u8x16.ensures.inside m (omega only hm) in
+                let h_pk = known.pack_16_to_12_bytes-packed.ensures.value m hm in
+                let q = 4 * (m / 3) in
+                let hv0 = (hmap q (omega only hm)).1 in
+                let hv1 = (hmap (q + 1) (omega only hm)).1 in
+                let hv2 = (hmap (q + 2) (omega only hm)).1 in
+                let hv3 = (hmap (q + 3) (omega only hm)).1 in
+                let hl0 = known.load_u8x16-chars.ensures.value q (omega only hm) in
+                let hl1 = known.load_u8x16-chars.ensures.value (q + 1) (omega only hm) in
+                let hl2 = known.load_u8x16-chars.ensures.value (q + 2) (omega only hm) in
+                let hl3 = known.load_u8x16-chars.ensures.value (q + 3) (omega only hm) in
+                let hk0 : s0 + q ≡ 4 * (i / 3) = omega only (known.s.is, known.d.is, h_eq_i) in
+                let hk1 : s0 + (q + 1) ≡ 4 * (i / 3) + 1 = omega only (known.s.is, known.d.is, h_eq_i) in
+                let hk2 : s0 + (q + 2) ≡ 4 * (i / 3) + 2 = omega only (known.s.is, known.d.is, h_eq_i) in
+                let hk3 : s0 + (q + 3) ≡ 4 * (i / 3) + 3 = omega only (known.s.is, known.d.is, h_eq_i) in
+                let hrem : m % 3 ≡ i % 3 = omega only (known.d.is, h_eq_i) in
+                grind only (h_st, h_pk, hv0, hv1, hv2, hv3, hl0, hl1, hl2, hl3, hk0, hk1, hk2, hk3, hrem)
+            ])
+
+-- 15. `b64_decode_web_blocks_opt-returns-then-v0-ne0-clause-stop`
+pub b64_decode_web_blocks_opt-returns-then-v0-ne0-clause-stop {𝓁} : b64_decode_web_blocks_opt-returns-then-v0-ne0-clause-stop-goal {𝓁}
+b64_decode_web_blocks_opt-returns-then-v0-ne0-clause-stop known _ =
+    let g0 = known.tail.g in
+    let src0 = known.args.src.now in
+    let s0 = get_or src0 (4 * g0) 0 in
+    let s1 = get_or src0 (4 * g0 + 1) 0 in
+    let s2 = get_or src0 (4 * g0 + 2) 0 in
+    let s3 = get_or src0 (4 * g0 + 3) 0 in
+    let hs0 : s0 ≡ known.element-src.value =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result known.element-src.value known.element-src.is) in
+    let hs1 : s1 ≡ known.element-src-2.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) known.element-src-2.value known.element-src-2.is) in
+    let hs2 : s2 ≡ known.element-src-3.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) known.element-src-3.value known.element-src-3.is) in
+    let hs3 : s3 ≡ known.element-src-4.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 3) known.element-src-4.value known.element-src-4.is) in
+    let hv0 : known.element-value.value ≡ b64_web_val_spec s0 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src.value known.element-value.value known.element-value.is
+        ∙ dec_web_lut_eq known.element-src.value known.ranges-src.value ∙ ap b64_web_val_spec (sym hs0) in
+    let hv1 : known.element-value-2.value ≡ b64_web_val_spec s1 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-2.value known.element-value-2.value known.element-value-2.is
+        ∙ dec_web_lut_eq known.element-src-2.value known.ranges-src-2.value ∙ ap b64_web_val_spec (sym hs1) in
+    let hv2 : known.element-value-3.value ≡ b64_web_val_spec s2 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-3.value known.element-value-3.value known.element-value-3.is
+        ∙ dec_web_lut_eq known.element-src-3.value known.ranges-src-3.value ∙ ap b64_web_val_spec (sym hs2) in
+    let hv3 : known.element-value-4.value ≡ b64_web_val_spec s3 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-4.value known.element-value-4.value known.element-value-4.is
+        ∙ dec_web_lut_eq known.element-src-4.value known.ranges-src-4.value ∙ ap b64_web_val_spec (sym hs3) in
+    let hor = b64_or_invalid4_exact (b64_web_val_spec s0) (b64_web_val_spec s1) (b64_web_val_spec s2) (b64_web_val_spec s3)
+        (b64_web_val_spec_range s0) (b64_web_val_spec_range s1) (b64_web_val_spec_range s2) (b64_web_val_spec_range s3) in
+    let hf : (ltb (b64_web_val_spec s0) 64 && ltb (b64_web_val_spec s1) 64 && ltb (b64_web_val_spec s2) 64 && ltb (b64_web_val_spec s3) 64) ≡ false =
+        sym hor ∙ grind only (known.if-v0-ne0.is, hv0, hv1, hv2, hv3) in
+    elim (or4_bad_witness (b64_web_val_spec s0) (b64_web_val_spec s1) (b64_web_val_spec s2) (b64_web_val_spec s3) hf)
+        [ inl b0 ↦ b64_web_all_valid_false_of src0 (4 * g0 + 4) (4 * g0) omega b0
+        | inr r1 ↦ elim r1
+            [ inl b1 ↦ b64_web_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 1) omega b1
+            | inr r2 ↦ elim r2
+                [ inl b2 ↦ b64_web_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 2) omega b2
+                | inr b3 ↦ b64_web_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 3) omega b3
+                ]
+            ]
+        ]
+
+-- 16. `b64_decode_web_blocks_opt-tail-preserved`
+pub b64_decode_web_blocks_opt-tail-preserved {𝓁} : b64_decode_web_blocks_opt-tail-preserved-goal {𝓁}
+b64_decode_web_blocks_opt-tail-preserved known =
+    let inv = known.tail.invariant in
+    let hg = known.tail-test.is in
+    let g0 = known.tail.g in
+    let dst0 = known.tail.dst in
+    let src0 = known.args.src.now in
+    let hlen0 : length dst0 ≡ length known.args.dst.old = inv.1 in
+    let s0 = get_or src0 (4 * g0) 0 in
+    let s1 = get_or src0 (4 * g0 + 1) 0 in
+    let s2 = get_or src0 (4 * g0 + 2) 0 in
+    let s3 = get_or src0 (4 * g0 + 3) 0 in
+    let hs0 : s0 ≡ known.element-src.value =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result known.element-src.value known.element-src.is) in
+    let hs1 : s1 ≡ known.element-src-2.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) known.element-src-2.value known.element-src-2.is) in
+    let hs2 : s2 ≡ known.element-src-3.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) known.element-src-3.value known.element-src-3.is) in
+    let hs3 : s3 ≡ known.element-src-4.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 3) known.element-src-4.value known.element-src-4.is) in
+    let v0 = known.element-value.value in
+    let v1 = known.element-value-2.value in
+    let v2 = known.element-value-3.value in
+    let v3 = known.element-value-4.value in
+    let hv0 : v0 ≡ b64_web_val_spec s0 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src.value v0 known.element-value.is
+        ∙ dec_web_lut_eq known.element-src.value known.ranges-src.value ∙ ap b64_web_val_spec (sym hs0) in
+    let hv1 : v1 ≡ b64_web_val_spec s1 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-2.value v1 known.element-value-2.is
+        ∙ dec_web_lut_eq known.element-src-2.value known.ranges-src-2.value ∙ ap b64_web_val_spec (sym hs1) in
+    let hv2 : v2 ≡ b64_web_val_spec s2 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-3.value v2 known.element-value-3.is
+        ∙ dec_web_lut_eq known.element-src-3.value known.ranges-src-3.value ∙ ap b64_web_val_spec (sym hs2) in
+    let hv3 : v3 ≡ b64_web_val_spec s3 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-4.value v3 known.element-value-4.is
+        ∙ dec_web_lut_eq known.element-src-4.value known.ranges-src-4.value ∙ ap b64_web_val_spec (sym hs3) in
+    let hor = b64_or_invalid4_exact (b64_web_val_spec s0) (b64_web_val_spec s1) (b64_web_val_spec s2) (b64_web_val_spec s3)
+        (b64_web_val_spec_range s0) (b64_web_val_spec_range s1) (b64_web_val_spec_range s2) (b64_web_val_spec_range s3) in
+    let hok : eqb (bit_and (bit_or (bit_or (b64_web_val_spec s0) (b64_web_val_spec s1)) (bit_or (b64_web_val_spec s2) (b64_web_val_spec s3))) 128) 0 ≡ true =
+        grind only (known.if-v0-ne0.is, hv0, hv1, hv2, hv3) in
+    let hlt0 : b64_web_val_spec s0 < 64 = grind only (hor, hok) in
+    let hlt1 : b64_web_val_spec s1 < 64 = grind only (hor, hok) in
+    let hlt2 : b64_web_val_spec s2 < 64 = grind only (hor, hok) in
+    let hlt3 : b64_web_val_spec s3 < 64 = grind only (hor, hok) in
+    let hv_step1 = b64_web_all_valid_step_at src0 (4 * g0) (4 * g0 + 1) omega inv.2 hlt0 in
+    let hv_step2 = b64_web_all_valid_step_at src0 (4 * g0 + 1) (4 * g0 + 2) omega hv_step1 hlt1 in
+    let hv_step3 = b64_web_all_valid_step_at src0 (4 * g0 + 2) (4 * g0 + 3) omega hv_step2 hlt2 in
+    let hv_step4 = b64_web_all_valid_step_at src0 (4 * g0 + 3) (4 * known.g.result) (omega only known.g.is) hv_step3 hlt3 in
+    let o0 = bit_or ((v0 * 4) % 256) (v1 / 16) in
+    let o1 = bit_or (((bit_and v1 15) * 16) % 256) (v2 / 4) in
+    let o2 = bit_or (((bit_and v2 3) * 64) % 256) v3 in
+    let f = b64_web_out_byte_spec src0 in
+    let d0 = known.d.result in
+    let hf0 : o0 ≡ f d0 = grind only (hv0, hv1, b64_pack0 (b64_web_val_spec s0) (b64_web_val_spec s1) hlt0 hlt1, known.d.is) in
+    let hf1 : o1 ≡ f (d0 + 1) = grind only (hv1, hv2, b64_pack1 (b64_web_val_spec s1) (b64_web_val_spec s2) hlt1 hlt2, known.d.is) in
+    let hf2 : o2 ≡ f (d0 + 2) = grind only (hv2, hv3, b64_pack2 (b64_web_val_spec s2) (b64_web_val_spec s3) hlt2 hlt3, known.d.is) in
+    let dst1 = set dst0 d0 o0 in
+    let dst2 = set dst1 (d0 + 1) o1 in
+    let hlen1 : length dst1 ≡ length dst0 = grind only (lengths) in
+    let hlen2 : length dst2 ≡ length dst0 = grind only (lengths) in
+    let hprev0 : (j : ℕ) → j < d0 → get_or dst0 j 0 ≡ f j = λ j hj. inv.3 j (omega only (hj, known.d.is)) in
+    let hprev1 : (j : ℕ) → j < d0 + 1 → get_or dst1 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst0 f d0 o0 j (omega only (hlen0, known.requires, hg, known.d.is)) hj hf0 hprev0 in
+    let hprev2 : (j : ℕ) → j < d0 + 2 → get_or dst2 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst1 f (d0 + 1) o1 j (omega only (hlen1, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf1 hprev1 in
+    (omega only (inv.0, hg, known.g.is),
+     grind only (hlen0, lengths),
+     hv_step4,
+     λ i hi. get_or_set_step dst2 f (d0 + 2) o2 i (omega only (hlen2, hlen0, known.requires, hg, known.d.is)) (omega only (hi, known.d.is, known.g.is)) hf2 hprev2)

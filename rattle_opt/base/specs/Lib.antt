@@ -1,0 +1,145 @@
+-- Specifications for Abseil Base64 (RFC 4648 §4 standard and §5 web-safe).
+-- Reuses `Rattle.dsp_core.specs.SwarCodec` for standard RFC 4648 §4 decoding.
+
+from Prim.Native.Nat use bit_and, bit_or, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+pub from Rattle.dsp_core.specs.SwarCodec use b64_all_valid, b64_out_byte_spec, b64_val_spec
+from native.Bits use bit_and-two-pow-sub-one, mul-two-pow-bit_or
+from native.Bool use eqb, leb, ltb
+from native.List use get_or
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+-- Standard RFC 4648 §4 6-bit -> ASCII byte mapping (`0..63`).
+abbrev pub b64_enc_char_spec : ℕ → ℕ
+b64_enc_char_spec x =
+    cond (ltb x 26) (x + 65)
+        (cond (ltb x 52) (x + 71)
+            (cond (ltb x 62) (x - 4)
+                (cond (eqb x 62) 43 47)))
+
+-- Web-safe RFC 4648 §5 6-bit -> ASCII byte mapping (`0..63`): '-' (45), '_' (95).
+abbrev pub b64_enc_web_char_spec : ℕ → ℕ
+b64_enc_web_char_spec x =
+    cond (ltb x 26) (x + 65)
+        (cond (ltb x 52) (x + 71)
+            (cond (ltb x 62) (x - 4)
+                (cond (eqb x 62) 45 95)))
+
+-- 6-bit index extracted at output position `i` from 3-byte input triples.
+abbrev pub b64_enc_idx : List ℕ → ℕ → ℕ
+b64_enc_idx src i =
+    let g = i / 4 in
+    let b0 = get_or src (3 * g) 0 in
+    let b1 = get_or src (3 * g + 1) 0 in
+    let b2 = get_or src (3 * g + 2) 0 in
+    cond (eqb (i % 4) 0) (b0 / 4)
+        (cond (eqb (i % 4) 1) ((b0 % 4) * 16 + b1 / 16)
+            (cond (eqb (i % 4) 2) ((b1 % 16) * 4 + b2 / 64)
+                (b2 % 64)))
+
+-- Exact standard RFC 4648 §4 encoded byte at output index `i`.
+abbrev pub b64_enc_out_spec : List ℕ → ℕ → ℕ
+b64_enc_out_spec src i = b64_enc_char_spec (b64_enc_idx src i)
+
+-- Exact web-safe RFC 4648 §5 encoded byte at output index `i`.
+abbrev pub b64_enc_web_out_spec : List ℕ → ℕ → ℕ
+b64_enc_web_out_spec src i = b64_enc_web_char_spec (b64_enc_idx src i)
+
+-- Exact 256-entry RFC 4648 §5 web-safe Base64 alphabet classification:
+-- 'A'..'Z' -> 0..25, 'a'..'z' -> 26..51, '0'..'9' -> 52..61, '-' (45) -> 62, '_' (95) -> 63, else 255.
+abbrev pub b64_web_val_spec : ℕ → ℕ
+b64_web_val_spec ch =
+    cond (leb 65 ch && leb ch 90) (ch - 65)
+        (cond (leb 97 ch && leb ch 122) (ch - 97 + 26)
+            (cond (leb 48 ch && leb ch 57) (ch - 48 + 52)
+                (cond (eqb ch 45) 62
+                    (cond (eqb ch 95) 63 255))))
+
+-- Whether every character in `src[0..k)` is valid web-safe Base64.
+abbrev pub b64_web_all_valid : List ℕ → ℕ → Bool
+b64_web_all_valid _ zero = true
+b64_web_all_valid src (suc k) = b64_web_all_valid src k && ltb (b64_web_val_spec (get_or src k 0)) 64
+
+-- Exact web-safe decoded byte at output index `i`.
+abbrev pub b64_web_out_byte_spec : List ℕ → ℕ → ℕ
+b64_web_out_byte_spec src i =
+    cond (eqb (i % 3) 0)
+        (b64_web_val_spec (get_or src (4 * (i / 3)) 0) * 4
+            + b64_web_val_spec (get_or src (4 * (i / 3) + 1) 0) / 16)
+        (cond (eqb (i % 3) 1)
+            ((b64_web_val_spec (get_or src (4 * (i / 3) + 1) 0) % 16) * 16
+                + b64_web_val_spec (get_or src (4 * (i / 3) + 2) 0) / 4)
+            ((b64_web_val_spec (get_or src (4 * (i / 3) + 2) 0) % 4) * 64
+                + b64_web_val_spec (get_or src (4 * (i / 3) + 3) 0)))
+
+-- Shared zero-axiom Base64 bit-packing & validity lemmas (reused by both `base` and `opt`).
+
+pub b64_val_spec_range : (c : ℕ) → (b64_val_spec c < 64) ⊎ (b64_val_spec c ≡ 255)
+b64_val_spec_range c = grind_qf
+
+pub b64_web_val_spec_range : (c : ℕ) → (b64_web_val_spec c < 64) ⊎ (b64_web_val_spec c ≡ 255)
+b64_web_val_spec_range c = grind_qf
+
+pub or4_bad_witness :
+    (a b c d : ℕ)
+    → (ltb a 64 && ltb b 64 && ltb c 64 && ltb d 64) ≡ false
+    → (64 ≤ a) ⊎ ((64 ≤ b) ⊎ ((64 ≤ c) ⊎ (64 ≤ d)))
+or4_bad_witness a b c d hf =
+    let ca : (64 ≤ a) ⊎ (a < 64) = omega in
+    elim ca
+        [ inl gea ↦ inl gea
+        | inr lta ↦
+            let cb : (64 ≤ b) ⊎ (b < 64) = omega in
+            elim cb
+                [ inl geb ↦ inr (inl geb)
+                | inr ltb_ ↦
+                    let cc_ : (64 ≤ c) ⊎ (c < 64) = omega in
+                    elim cc_
+                        [ inl gec ↦ inr (inr (inl gec))
+                        | inr ltc ↦ inr (inr (inr (grind only (hf, lta, ltb_, ltc))))
+                        ]
+                ]
+        ]
+
+pub enc_idx1_pack : (b0 b1 : ℕ) → b0 < 256 → b1 < 256
+    → bit_or (((bit_and b0 3) * 16) % 256) (b1 / 16) ≡ (b0 % 4) * 16 + b1 / 16
+enc_idx1_pack b0 b1 hb0 hb1 =
+    let hm : bit_and b0 3 ≡ b0 % 4 = bit_and-two-pow-sub-one 2 b0 in
+    let hmod : ((b0 % 4) * 16) % 256 ≡ (b0 % 4) * 16 = omega in
+    let hpack = mul-two-pow-bit_or 4 (b0 % 4) (b1 / 16) (omega only hb1) in
+    ap (λ x. bit_or ((x * 16) % 256) (b1 / 16)) hm ∙ ap (λ x. bit_or x (b1 / 16)) hmod ∙ hpack
+
+pub enc_idx2_pack : (b1 b2 : ℕ) → b1 < 256 → b2 < 256
+    → bit_or (((bit_and b1 15) * 4) % 256) (b2 / 64) ≡ (b1 % 16) * 4 + b2 / 64
+enc_idx2_pack b1 b2 hb1 hb2 =
+    let hm : bit_and b1 15 ≡ b1 % 16 = bit_and-two-pow-sub-one 4 b1 in
+    let hmod : ((b1 % 16) * 4) % 256 ≡ (b1 % 16) * 4 = omega in
+    let hpack = mul-two-pow-bit_or 2 (b1 % 16) (b2 / 64) (omega only hb2) in
+    ap (λ x. bit_or ((x * 4) % 256) (b2 / 64)) hm ∙ ap (λ x. bit_or x (b2 / 64)) hmod ∙ hpack
+
+pub enc_idx3_mask : (b2 : ℕ) → bit_and b2 63 ≡ b2 % 64
+enc_idx3_mask b2 = bit_and-two-pow-sub-one 6 b2
+
+pub b64_web_all_valid_false_of :
+    (src : List ℕ) (n j : ℕ) → j < n → 64 ≤ b64_web_val_spec (get_or src j 0)
+    → b64_web_all_valid src n ≡ false
+b64_web_all_valid_false_of _ zero _ hj _ = absurd (omega only hj)
+b64_web_all_valid_false_of src (suc k) j hj hbad =
+    let cases : (j < k) ⊎ (j ≡ k) = omega in
+    elim cases
+        [ inl lt ↦
+            let ih = b64_web_all_valid_false_of src k j lt hbad in
+            grind only (ih)
+        | inr eq ↦
+            grind only (eq, hbad)
+        ]
+
+pub b64_web_all_valid_step_at :
+    (src : List ℕ) (k m : ℕ) → m ≡ k + 1
+    → b64_web_all_valid src k ≡ true → b64_web_val_spec (get_or src k 0) < 64
+    → b64_web_all_valid src m ≡ true
+b64_web_all_valid_step_at src k m hm hprev hcur =
+    let eqs : m ≡ suc k = omega only hm in
+    ap (b64_web_all_valid src) eqs ∙ grind only (hprev, hcur)

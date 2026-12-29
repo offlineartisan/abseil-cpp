@@ -1,0 +1,102 @@
+#![targets("x86_64-linux")]
+#![total]
+
+use abseil_b64_base::{
+    b64_decode_blocks_base, b64_decode_web_blocks_base, b64_encode_blocks_base,
+    b64_encode_web_blocks_base,
+};
+use abseil_b64_opt::{
+    b64_decode_blocks_opt, b64_decode_web_blocks_opt, b64_encode_blocks_opt,
+    b64_encode_web_blocks_opt,
+};
+
+ghost { from native.List use get_or, length };
+ghost {
+    from Rattle.abseil_b64_base.specs use
+        b64_all_valid, b64_enc_out_spec, b64_enc_web_out_spec, b64_out_byte_spec,
+        b64_web_all_valid, b64_web_out_byte_spec
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn abseil_b64_encode_blocks_base(src: &[u8], dst: &mut [u8], blocks: usize)
+    requires { (3 * blocks ≤ length src.now) × (4 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures value { (i : ℕ) → i < 4 * blocks → get_or dst.new i 0 ≡ b64_enc_out_spec src.now i }
+{
+    b64_encode_blocks_base(src, dst, blocks);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn abseil_b64_encode_blocks_opt(src: &[u8], dst: &mut [u8], blocks: usize)
+    requires { (3 * blocks ≤ length src.now) × (4 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures value { (i : ℕ) → i < 4 * blocks → get_or dst.new i 0 ≡ b64_enc_out_spec src.now i }
+{
+    b64_encode_blocks_opt(src, dst, blocks);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn abseil_b64_encode_web_blocks_base(src: &[u8], dst: &mut [u8], blocks: usize)
+    requires { (3 * blocks ≤ length src.now) × (4 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures value { (i : ℕ) → i < 4 * blocks → get_or dst.new i 0 ≡ b64_enc_web_out_spec src.now i }
+{
+    b64_encode_web_blocks_base(src, dst, blocks);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn abseil_b64_encode_web_blocks_opt(src: &[u8], dst: &mut [u8], blocks: usize)
+    requires { (3 * blocks ≤ length src.now) × (4 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures value { (i : ℕ) → i < 4 * blocks → get_or dst.new i 0 ≡ b64_enc_web_out_spec src.now i }
+{
+    b64_encode_web_blocks_opt(src, dst, blocks);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn abseil_b64_decode_blocks_base(src: &[u8], dst: &mut [u8], blocks: usize) -> usize
+    requires { (4 * blocks ≤ length src.now) × (3 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures bound { result ≤ blocks }
+    ensures valid { b64_all_valid src.now (4 * result) ≡ true }
+    ensures stop { result < blocks → b64_all_valid src.now (4 * result + 4) ≡ false }
+    ensures value { (i : ℕ) → i < 3 * result → get_or dst.new i 0 ≡ b64_out_byte_spec src.now i }
+{
+    b64_decode_blocks_base(src, dst, blocks)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn abseil_b64_decode_blocks_opt(src: &[u8], dst: &mut [u8], blocks: usize) -> usize
+    requires { (4 * blocks ≤ length src.now) × (3 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures bound { result ≤ blocks }
+    ensures valid { b64_all_valid src.now (4 * result) ≡ true }
+    ensures stop { result < blocks → b64_all_valid src.now (4 * result + 4) ≡ false }
+    ensures value { (i : ℕ) → i < 3 * result → get_or dst.new i 0 ≡ b64_out_byte_spec src.now i }
+{
+    b64_decode_blocks_opt(src, dst, blocks)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn abseil_b64_decode_web_blocks_base(src: &[u8], dst: &mut [u8], blocks: usize) -> usize
+    requires { (4 * blocks ≤ length src.now) × (3 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures bound { result ≤ blocks }
+    ensures valid { b64_web_all_valid src.now (4 * result) ≡ true }
+    ensures stop { result < blocks → b64_web_all_valid src.now (4 * result + 4) ≡ false }
+    ensures value { (i : ℕ) → i < 3 * result → get_or dst.new i 0 ≡ b64_web_out_byte_spec src.now i }
+{
+    b64_decode_web_blocks_base(src, dst, blocks)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn abseil_b64_decode_web_blocks_opt(src: &[u8], dst: &mut [u8], blocks: usize) -> usize
+    requires { (4 * blocks ≤ length src.now) × (3 * blocks ≤ length dst.old) }
+    ensures len { length dst.new ≡ length dst.old }
+    ensures bound { result ≤ blocks }
+    ensures valid { b64_web_all_valid src.now (4 * result) ≡ true }
+    ensures stop { result < blocks → b64_web_all_valid src.now (4 * result + 4) ≡ false }
+    ensures value { (i : ℕ) → i < 3 * result → get_or dst.new i 0 ≡ b64_web_out_byte_spec src.now i }
+{
+    b64_decode_web_blocks_opt(src, dst, blocks)
+}

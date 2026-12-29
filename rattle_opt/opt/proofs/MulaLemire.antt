@@ -1,0 +1,232 @@
+-- Zero-axiom Muła-Lemire Base64 SIMD LUT verification (all 64 encode & 256 decode inputs).
+
+from RattleGenerated.Prelude use ThisTarget
+mod MulaLemire ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.abseil_b64_base.specs use
+    b64_enc_char_spec, b64_enc_web_char_spec, b64_val_spec, b64_web_val_spec
+from Rattle.abseil_b64_opt.crate.contracts {0} use
+    K_DEC_HI-value, K_DEC_STD_LO-value, K_DEC_STD_ROLL-value, K_DEC_WEB_LO-value,
+    K_DEC_WEB_ROLL-value, K_ENC_STD_LUT-value, K_ENC_WEB_LUT-value
+from Rattle.core.specs.Numbers.Bits use little_endian
+from Rattle.core.specs.Numbers.Simd use HasBytes
+from Rattle.dsp_core.specs.Lemmas.IntSimdLanes use fin4_cases
+from RattleGenerated.Prelude use
+    Bool, List, bit_and, bit_or, cond, eqb, false, inl, inr, leb, length, ltb, not, refl, true,
+    ◌&&◌, ◌||◌, ◌≡◌, ◌⊎◌
+from native.Bits use bit_and-two-pow-sub-one, zero-bit_or
+from native.List use drop, elements, get_or, take
+from std.Path use ap, sym, ◌∙◌
+
+-- Bounded natural-range reflective checker (`∀ i < n, p i ≡ true`).
+abbrev pub check_range : (ℕ → Bool) → ℕ → Bool
+check_range _ zero = true
+check_range p (suc n) = check_range p n && p n
+
+pub check_range_sound :
+    (p : ℕ → Bool) (n i : ℕ) → check_range p n ≡ true → i < n → p i ≡ true
+check_range_sound _ zero _ _ hi = absurd (omega only hi)
+check_range_sound p (suc n) i hok hi =
+    let cases : (i < n) ⊎ (i ≡ n) = omega in
+    elim cases
+        [ inl lt ↦
+            let prev : check_range p n ≡ true = grind only (hok) in
+            check_range_sound p n i prev lt
+        | inr eq ↦
+            let last : p n ≡ true = grind only (hok) in
+            ap p eq ∙ last
+        ]
+
+-- 1. Muła-Lemire Encode LUT equivalence (Standard §4 & WebSafe §5) over all `x < 64`.
+
+abbrev ml_enc_std_ok : ℕ → Bool
+ml_enc_std_ok x =
+    let idx = (x - 51 + cond (ltb 25 x) 1 0) % 256 in
+    let off = get_or K_ENC_STD_LUT-value idx 0 in
+    eqb ((x + off) % 256) (b64_enc_char_spec x)
+
+ml_enc_std_check : check_range ml_enc_std_ok 64 ≡ true
+ml_enc_std_check = refl
+
+pub ml_enc_std_eq :
+    (x : ℕ) → x < 64
+    → (x + get_or K_ENC_STD_LUT-value ((x - 51 + cond (ltb 25 x) 1 0) % 256) 0) % 256
+      ≡ b64_enc_char_spec x
+ml_enc_std_eq x hx =
+    let h = check_range_sound ml_enc_std_ok 64 x ml_enc_std_check hx in
+    grind only (h)
+
+abbrev ml_enc_web_ok : ℕ → Bool
+ml_enc_web_ok x =
+    let idx = (x - 51 + cond (ltb 25 x) 1 0) % 256 in
+    let off = get_or K_ENC_WEB_LUT-value idx 0 in
+    eqb ((x + off) % 256) (b64_enc_web_char_spec x)
+
+ml_enc_web_check : check_range ml_enc_web_ok 64 ≡ true
+ml_enc_web_check = refl
+
+pub ml_enc_web_eq :
+    (x : ℕ) → x < 64
+    → (x + get_or K_ENC_WEB_LUT-value ((x - 51 + cond (ltb 25 x) 1 0) % 256) 0) % 256
+      ≡ b64_enc_web_char_spec x
+ml_enc_web_eq x hx =
+    let h = check_range_sound ml_enc_web_ok 64 x ml_enc_web_check hx in
+    grind only (h)
+
+-- 2. Muła-Lemire Decode LUT soundness (Standard §4 & WebSafe §5) over all `c < 256`.
+
+abbrev ml_dec_std_ok : ℕ → Bool
+ml_dec_std_ok c =
+    let lo = c % 16 in
+    let hi = c / 16 in
+    let err = bit_and (get_or K_DEC_STD_LO-value lo 0) (get_or K_DEC_HI-value hi 0) in
+    let v = ((c + get_or K_DEC_STD_ROLL-value hi 0) % 256 + cond (eqb c 47) 253 0) % 256 in
+    cond (eqb err 0) (ltb (b64_val_spec c) 64 && eqb v (b64_val_spec c)) true
+
+ml_dec_std_check : check_range ml_dec_std_ok 256 ≡ true
+ml_dec_std_check = refl
+
+pub ml_dec_std_sound :
+    (c : ℕ) → c < 256
+    → bit_and (get_or K_DEC_STD_LO-value (c % 16) 0) (get_or K_DEC_HI-value (c / 16) 0) ≡ 0
+    → (b64_val_spec c < 64)
+      × (((c + get_or K_DEC_STD_ROLL-value (c / 16) 0) % 256 + cond (eqb c 47) 253 0) % 256
+         ≡ b64_val_spec c)
+ml_dec_std_sound c hc herr =
+    let h = check_range_sound ml_dec_std_ok 256 c ml_dec_std_check hc in
+    (grind only (h, herr), grind only (h, herr))
+
+abbrev ml_dec_web_ok : ℕ → Bool
+ml_dec_web_ok c =
+    let lo = c % 16 in
+    let hi = c / 16 in
+    let err = bit_and (get_or K_DEC_WEB_LO-value lo 0) (get_or K_DEC_HI-value hi 0) in
+    let v = ((c + get_or K_DEC_WEB_ROLL-value hi 0) % 256 + cond (eqb c 95) 33 0) % 256 in
+    cond (eqb err 0) (ltb (b64_web_val_spec c) 64 && eqb v (b64_web_val_spec c)) true
+
+ml_dec_web_check : check_range ml_dec_web_ok 256 ≡ true
+ml_dec_web_check = refl
+
+pub ml_dec_web_sound :
+    (c : ℕ) → c < 256
+    → bit_and (get_or K_DEC_WEB_LO-value (c % 16) 0) (get_or K_DEC_HI-value (c / 16) 0) ≡ 0
+    → (b64_web_val_spec c < 64)
+      × (((c + get_or K_DEC_WEB_ROLL-value (c / 16) 0) % 256 + cond (eqb c 95) 33 0) % 256
+         ≡ b64_web_val_spec c)
+ml_dec_web_sound c hc herr =
+    let h = check_range_sound ml_dec_web_ok 256 c ml_dec_web_check hc in
+    (grind only (h, herr), grind only (h, herr))
+
+-- 3. Bitwise-AND mod helpers for `c & 15`, `c & 63`, `c & 0`.
+pub and_15_eq_mod : (x : ℕ) → bit_and x 15 ≡ x % 16
+and_15_eq_mod x = bit_and-two-pow-sub-one 4 x
+
+pub and_63_eq_mod : (x : ℕ) → bit_and x 63 ≡ x % 64
+and_63_eq_mod x = bit_and-two-pow-sub-one 6 x
+
+pub and_3_eq_mod : (x : ℕ) → bit_and x 3 ≡ x % 4
+and_3_eq_mod x = bit_and-two-pow-sub-one 2 x
+
+pub and_0_eq_zero : (x : ℕ) → bit_and x 0 ≡ 0
+and_0_eq_zero x = omega (bit_and-two-pow-sub-one 0 x)
+
+pub or_0_left : (x : ℕ) → bit_or 0 x ≡ x
+or_0_left x = zero-bit_or x
+
+-- 4. `HasBytes 4 4` (`u32x4 <-> u8x16`) byte & word extraction lemmas.
+pub has_bytes4_b :
+    (w bs : List ℕ) (q r : ℕ)
+    → HasBytes 4 4 w bs → length bs ≡ 16 → q < 4 → r < 4
+    → get_or bs (4 * q + r) 0 ≡ (get_or w q 0 / 256 ^ r) % 256
+has_bytes4_b w bs q r hb hlen hq hr =
+    let hq_eq : take 4 (drop (4 * q) bs) ≡ little_endian 4 (get_or w q 0) = hb q hq in
+    let h_get : get_or (take 4 (drop (4 * q) bs)) r 0 ≡ get_or (little_endian 4 (get_or w q 0)) r 0 =
+        ap (λ xs. get_or xs r 0) hq_eq in
+    let h_lhs : get_or (take 4 (drop (4 * q) bs)) r 0 ≡ get_or bs (4 * q + r) 0 =
+        grind (elements, hlen, hq, hr) in
+    let h_rhs : get_or (little_endian 4 (get_or w q 0)) r 0 ≡ (get_or w q 0 / 256 ^ r) % 256 =
+        fin4_cases {P = λ k. get_or (little_endian 4 (get_or w q 0)) k 0 ≡ (get_or w q 0 / 256 ^ k) % 256}
+            omega omega omega omega r hr in
+    sym h_lhs ∙ h_get ∙ h_rhs
+
+pub has_bytes4_word :
+    (w bs : List ℕ) (q : ℕ)
+    → HasBytes 4 4 w bs → length bs ≡ 16 → q < 4 → get_or w q 0 < 2 ^ 32
+    → get_or w q 0
+      ≡ get_or bs (4 * q) 0
+        + 256 * get_or bs (4 * q + 1) 0
+        + 65536 * get_or bs (4 * q + 2) 0
+        + 16777216 * get_or bs (4 * q + 3) 0
+has_bytes4_word w bs q hb hlen hq hlt =
+    let e0 : 4 * q ≡ 4 * q + 0 = omega in
+    let h0 : get_or bs (4 * q) 0 ≡ get_or w q 0 % 256 =
+        ap (λ idx. get_or bs idx 0) e0 ∙ has_bytes4_b w bs q 0 hb hlen hq omega ∙ omega in
+    let h1 : get_or bs (4 * q + 1) 0 ≡ (get_or w q 0 / 256) % 256 =
+        has_bytes4_b w bs q 1 hb hlen hq omega in
+    let h2 : get_or bs (4 * q + 2) 0 ≡ (get_or w q 0 / 65536) % 256 =
+        has_bytes4_b w bs q 2 hb hlen hq omega in
+    let h3 : get_or bs (4 * q + 3) 0 ≡ (get_or w q 0 / 16777216) % 256 =
+        has_bytes4_b w bs q 3 hb hlen hq omega in
+    omega only (h0, h1, h2, h3, hlt)
+
+-- Word-level right-shift-by-4 + nibble-mask = exact byte division by 16.
+pub u32_shr4_nibble :
+    (c0 c1 c2 c3 r : ℕ) → c0 < 256 → c1 < 256 → c2 < 256 → c3 < 256 → r < 4
+    → (((c0 + 256 * c1 + 65536 * c2 + 16777216 * c3) / 16) / 256 ^ r) % 256 % 16
+      ≡ cond (eqb r 0) (c0 / 16)
+          (cond (eqb r 1) (c1 / 16)
+              (cond (eqb r 2) (c2 / 16) (c3 / 16)))
+u32_shr4_nibble c0 c1 c2 c3 r h0 h1 h2 h3 hr =
+    fin4_cases {P = λ k. (((c0 + 256 * c1 + 65536 * c2 + 16777216 * c3) / 16) / 256 ^ k) % 256 % 16
+        ≡ cond (eqb k 0) (c0 / 16) (cond (eqb k 1) (c1 / 16) (cond (eqb k 2) (c2 / 16) (c3 / 16)))}
+        (omega only (h0, h1, h2, h3))
+        (omega only (h0, h1, h2, h3))
+        (omega only (h0, h1, h2, h3))
+        (omega only (h0, h1, h2, h3))
+        r hr
+
+-- Word-level 24-bit triple -> 4 6-bit indices packed into 4 bytes of a `u32`.
+pub u32_unpack_word :
+    (b0 b1 b2 b3 r : ℕ) → b0 < 256 → b1 < 256 → b2 < 256 → b3 < 256 → r < 4
+    → let x = b2 + 256 * b1 + 65536 * b0 + 16777216 * b3 in
+      let w0 = (x / 262144) % 64 in
+      let w1 = (((x / 4096) % 64) * 256) % 2 ^ 32 in
+      let w2 = (((x / 64) % 64) * 65536) % 2 ^ 32 in
+      let w3 = ((x % 64) * 16777216) % 2 ^ 32 in
+      let res = (((w0 + w1) % 2 ^ 32 + (w2 + w3) % 2 ^ 32) % 2 ^ 32 / 256 ^ r) % 256 in
+      res ≡ cond (eqb r 0) (b0 / 4)
+              (cond (eqb r 1) ((b0 % 4) * 16 + b1 / 16)
+                  (cond (eqb r 2) ((b1 % 16) * 4 + b2 / 64) (b2 % 64)))
+u32_unpack_word b0 b1 b2 b3 r h0 h1 h2 h3 hr =
+    let x = b2 + 256 * b1 + 65536 * b0 + 16777216 * b3 in
+    let w0 = (x / 262144) % 64 in
+    let w1 = (((x / 4096) % 64) * 256) % 2 ^ 32 in
+    let w2 = (((x / 64) % 64) * 65536) % 2 ^ 32 in
+    let w3 = ((x % 64) * 16777216) % 2 ^ 32 in
+    fin4_cases {P = λ k. (((w0 + w1) % 2 ^ 32 + (w2 + w3) % 2 ^ 32) % 2 ^ 32 / 256 ^ k) % 256
+        ≡ cond (eqb k 0) (b0 / 4)
+            (cond (eqb k 1) ((b0 % 4) * 16 + b1 / 16)
+                (cond (eqb k 2) ((b1 % 16) * 4 + b2 / 64) (b2 % 64)))}
+        (omega only (h0, h1, h2, h3))
+        (omega only (h0, h1, h2, h3))
+        (omega only (h0, h1, h2, h3))
+        (omega only (h0, h1, h2, h3))
+        r hr
+
+-- Word-level 4 6-bit decoded values -> big-endian 24-bit word (`bytes 2, 1, 0 = o0, o1, o2`).
+pub u32_pack_word :
+    (v0 v1 v2 v3 : ℕ) → v0 < 64 → v1 < 64 → v2 < 64 → v3 < 64
+    → let x = v0 + 256 * v1 + 65536 * v2 + 16777216 * v3 in
+      let p0 = ((x % 64) * 262144) % 2 ^ 32 in
+      let p1 = (((x / 256) % 64) * 4096) % 2 ^ 32 in
+      let p2 = (((x / 65536) % 64) * 64) % 2 ^ 32 in
+      let p3 = x / 16777216 in
+      let be = ((p0 + p1) % 2 ^ 32 + (p2 + p3) % 2 ^ 32) % 2 ^ 32 in
+      ((be / 65536) % 256 ≡ v0 * 4 + v1 / 16)
+      × ((be / 256) % 256 ≡ (v1 % 16) * 16 + v2 / 4)
+      × (be % 256 ≡ (v2 % 4) * 64 + v3)
+u32_pack_word v0 v1 v2 v3 h0 h1 h2 h3 =
+    (omega only (h0, h1, h2, h3),
+     omega only (h0, h1, h2, h3),
+     omega only (h0, h1, h2, h3))

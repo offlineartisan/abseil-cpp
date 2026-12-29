@@ -1,0 +1,432 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from Rattle.abseil_b64_base.crate.contracts {0} use
+    K_BASE64_STD-value, K_BASE64_WEB-value, K_UNBASE64_STD-value, K_UNBASE64_WEB-value
+from Rattle.abseil_b64_base.crate.needs use
+    b64_decode_blocks_base-loop-g-preserved-goal,
+    b64_decode_blocks_base-returns-then-v0-ne0-clause-stop-goal,
+    b64_decode_web_blocks_base-loop-g-preserved-goal,
+    b64_decode_web_blocks_base-returns-then-v0-ne0-clause-stop-goal,
+    b64_encode_blocks_base-loop-g-preserved-goal,
+    b64_encode_web_blocks_base-loop-g-preserved-goal
+from Rattle.abseil_b64_base.specs use
+    b64_all_valid, b64_enc_char_spec, b64_enc_idx, b64_enc_out_spec, b64_enc_web_char_spec,
+    b64_enc_web_out_spec, b64_out_byte_spec, b64_val_spec, b64_val_spec_range, b64_web_all_valid,
+    b64_web_all_valid_false_of, b64_web_all_valid_step_at, b64_web_out_byte_spec,
+    b64_web_val_spec, b64_web_val_spec_range, enc_idx1_pack, enc_idx2_pack, enc_idx3_mask,
+    or4_bad_witness
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.dsp_core.specs.Lemmas.IntSimdLanes use
+    check_list_from, check_list_from_sound, get_elem_to_get_or, get_or_set_step
+from Rattle.dsp_core.specs.Lemmas.SwarCodec use
+    b64_all_valid_false_of, b64_all_valid_step_at, b64_or_invalid4_exact, b64_pack0, b64_pack1,
+    b64_pack2
+from RattleGenerated.Prelude use
+    Bool, List, bit_and, bit_or, cond, eqb, false, inl, inr, leb, length, ltb, refl, true, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from native.List use get_elem?, get_or, lengths, set
+from std.Path use ap, sym, ◌∙◌
+
+enc_std_lut_check : check_list_from K_BASE64_STD-value b64_enc_char_spec 0 ≡ true
+enc_std_lut_check = refl
+
+pub enc_std_lut_eq : (x : ℕ) → x < 64 → get_or K_BASE64_STD-value x 0 ≡ b64_enc_char_spec x
+enc_std_lut_eq x hx =
+    let h = check_list_from_sound K_BASE64_STD-value b64_enc_char_spec 0 x enc_std_lut_check (omega only hx) in
+    let e : 0 + x ≡ x = omega in
+    h ∙ ap b64_enc_char_spec e
+
+enc_web_lut_check : check_list_from K_BASE64_WEB-value b64_enc_web_char_spec 0 ≡ true
+enc_web_lut_check = refl
+
+pub enc_web_lut_eq : (x : ℕ) → x < 64 → get_or K_BASE64_WEB-value x 0 ≡ b64_enc_web_char_spec x
+enc_web_lut_eq x hx =
+    let h = check_list_from_sound K_BASE64_WEB-value b64_enc_web_char_spec 0 x enc_web_lut_check (omega only hx) in
+    let e : 0 + x ≡ x = omega in
+    h ∙ ap b64_enc_web_char_spec e
+
+dec_std_lut_check : check_list_from K_UNBASE64_STD-value b64_val_spec 0 ≡ true
+dec_std_lut_check = refl
+
+pub dec_std_lut_eq : (c : ℕ) → c < 256 → get_or K_UNBASE64_STD-value c 0 ≡ b64_val_spec c
+dec_std_lut_eq c hc =
+    let h = check_list_from_sound K_UNBASE64_STD-value b64_val_spec 0 c dec_std_lut_check (omega only hc) in
+    let e : 0 + c ≡ c = omega in
+    h ∙ ap b64_val_spec e
+
+dec_web_lut_check : check_list_from K_UNBASE64_WEB-value b64_web_val_spec 0 ≡ true
+dec_web_lut_check = refl
+
+pub dec_web_lut_eq : (c : ℕ) → c < 256 → get_or K_UNBASE64_WEB-value c 0 ≡ b64_web_val_spec c
+dec_web_lut_eq c hc =
+    let h = check_list_from_sound K_UNBASE64_WEB-value b64_web_val_spec 0 c dec_web_lut_check (omega only hc) in
+    let e : 0 + c ≡ c = omega in
+    h ∙ ap b64_web_val_spec e
+
+pub ruleset default_tactic = (auto, lengths)
+
+pub b64_encode_blocks_base-loop-g-preserved {𝓁} : b64_encode_blocks_base-loop-g-preserved-goal {𝓁}
+b64_encode_blocks_base-loop-g-preserved known =
+    let inv = known.loop-g.invariant in
+    let hg = known.loop-g-test.is in
+    let g0 = known.loop-g.g in
+    let dst0 = known.loop-g.dst in
+    let src0 = known.args.src.now in
+    let hlen0 : length dst0 ≡ length known.args.dst.old = inv.1 in
+    let b0 = known.element-src.value in
+    let b1 = known.element-src-2.value in
+    let b2 = known.element-src-3.value in
+    let hb0 : get_or src0 (3 * g0) 0 ≡ b0 =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result b0 known.element-src.is) in
+    let hb1 : get_or src0 (3 * g0 + 1) 0 ≡ b1 =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) b1 known.element-src-2.is) in
+    let hb2 : get_or src0 (3 * g0 + 2) 0 ≡ b2 =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) b2 known.element-src-3.is) in
+    let hi0 : known.i0.result ≡ b0 / 4 = known.i0.is in
+    let hi1 : known.i1.result ≡ (b0 % 4) * 16 + b1 / 16 =
+        known.i1.is ∙ enc_idx1_pack b0 b1 known.ranges-b0.b0 known.ranges-b1.b1 in
+    let hi2 : known.i2.result ≡ (b1 % 16) * 4 + b2 / 64 =
+        known.i2.is ∙ enc_idx2_pack b1 b2 known.ranges-b1.b1 known.ranges-b2.b2 in
+    let hi3 : known.i3.result ≡ b2 % 64 = known.i3.is ∙ enc_idx3_mask b2 in
+    let hc0 : known.element-value.value ≡ b64_enc_char_spec known.i0.result =
+        get_elem_to_get_or K_BASE64_STD-value known.i0.result known.element-value.value known.element-value.is
+        ∙ enc_std_lut_eq known.i0.result (omega only (hi0, known.ranges-b0.b0)) in
+    let hc1 : known.element-value-2.value ≡ b64_enc_char_spec known.i1.result =
+        get_elem_to_get_or K_BASE64_STD-value known.i1.result known.element-value-2.value known.element-value-2.is
+        ∙ enc_std_lut_eq known.i1.result (omega only (hi1, known.ranges-b1.b1)) in
+    let hc2 : known.element-value-3.value ≡ b64_enc_char_spec known.i2.result =
+        get_elem_to_get_or K_BASE64_STD-value known.i2.result known.element-value-3.value known.element-value-3.is
+        ∙ enc_std_lut_eq known.i2.result (omega only (hi2, known.ranges-b2.b2)) in
+    let hc3 : known.element-value-4.value ≡ b64_enc_char_spec known.i3.result =
+        get_elem_to_get_or K_BASE64_STD-value known.i3.result known.element-value-4.value known.element-value-4.is
+        ∙ enc_std_lut_eq known.i3.result (omega only hi3) in
+    let f = b64_enc_out_spec src0 in
+    let d0 = known.d.result in
+    let dst1 = set dst0 d0 known.element-value.value in
+    let dst2 = set dst1 (d0 + 1) known.element-value-2.value in
+    let dst3 = set dst2 (d0 + 2) known.element-value-3.value in
+    let hlen1 : length dst1 ≡ length dst0 = grind only (lengths) in
+    let hlen2 : length dst2 ≡ length dst0 = grind only (lengths) in
+    let hlen3 : length dst3 ≡ length dst0 = grind only (lengths) in
+    let hf0 : known.element-value.value ≡ f d0 = grind only (hc0, hi0, hb0, known.d.is) in
+    let hf1 : known.element-value-2.value ≡ f (d0 + 1) = grind only (hc1, hi1, hb0, hb1, known.d.is) in
+    let hf2 : known.element-value-3.value ≡ f (d0 + 2) = grind only (hc2, hi2, hb1, hb2, known.d.is) in
+    let hf3 : known.element-value-4.value ≡ f (d0 + 3) = grind only (hc3, hi3, hb2, known.d.is) in
+    let hprev0 : (j : ℕ) → j < d0 → get_or dst0 j 0 ≡ f j = λ j hj. inv.2 j (omega only (hj, known.d.is)) in
+    let hprev1 : (j : ℕ) → j < d0 + 1 → get_or dst1 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst0 f d0 known.element-value.value j (omega only (hlen0, known.requires, hg, known.d.is)) hj hf0 hprev0 in
+    let hprev2 : (j : ℕ) → j < d0 + 2 → get_or dst2 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst1 f (d0 + 1) known.element-value-2.value j (omega only (hlen1, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf1 hprev1 in
+    let hprev3 : (j : ℕ) → j < d0 + 3 → get_or dst3 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst2 f (d0 + 2) known.element-value-3.value j (omega only (hlen2, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf2 hprev2 in
+    (omega only (inv.0, hg, known.g.is),
+     grind only (hlen0, lengths),
+     λ i hi. get_or_set_step dst3 f (d0 + 3) known.element-value-4.value i (omega only (hlen3, hlen0, known.requires, hg, known.d.is)) (omega only (hi, known.d.is, known.g.is)) hf3 hprev3)
+
+pub b64_encode_web_blocks_base-loop-g-preserved {𝓁} : b64_encode_web_blocks_base-loop-g-preserved-goal {𝓁}
+b64_encode_web_blocks_base-loop-g-preserved known =
+    let inv = known.loop-g.invariant in
+    let hg = known.loop-g-test.is in
+    let g0 = known.loop-g.g in
+    let dst0 = known.loop-g.dst in
+    let src0 = known.args.src.now in
+    let hlen0 : length dst0 ≡ length known.args.dst.old = inv.1 in
+    let b0 = known.element-src.value in
+    let b1 = known.element-src-2.value in
+    let b2 = known.element-src-3.value in
+    let hb0 : get_or src0 (3 * g0) 0 ≡ b0 =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result b0 known.element-src.is) in
+    let hb1 : get_or src0 (3 * g0 + 1) 0 ≡ b1 =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) b1 known.element-src-2.is) in
+    let hb2 : get_or src0 (3 * g0 + 2) 0 ≡ b2 =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) b2 known.element-src-3.is) in
+    let hi0 : known.i0.result ≡ b0 / 4 = known.i0.is in
+    let hi1 : known.i1.result ≡ (b0 % 4) * 16 + b1 / 16 =
+        known.i1.is ∙ enc_idx1_pack b0 b1 known.ranges-b0.b0 known.ranges-b1.b1 in
+    let hi2 : known.i2.result ≡ (b1 % 16) * 4 + b2 / 64 =
+        known.i2.is ∙ enc_idx2_pack b1 b2 known.ranges-b1.b1 known.ranges-b2.b2 in
+    let hi3 : known.i3.result ≡ b2 % 64 = known.i3.is ∙ enc_idx3_mask b2 in
+    let hc0 : known.element-value.value ≡ b64_enc_web_char_spec known.i0.result =
+        get_elem_to_get_or K_BASE64_WEB-value known.i0.result known.element-value.value known.element-value.is
+        ∙ enc_web_lut_eq known.i0.result (omega only (hi0, known.ranges-b0.b0)) in
+    let hc1 : known.element-value-2.value ≡ b64_enc_web_char_spec known.i1.result =
+        get_elem_to_get_or K_BASE64_WEB-value known.i1.result known.element-value-2.value known.element-value-2.is
+        ∙ enc_web_lut_eq known.i1.result (omega only (hi1, known.ranges-b1.b1)) in
+    let hc2 : known.element-value-3.value ≡ b64_enc_web_char_spec known.i2.result =
+        get_elem_to_get_or K_BASE64_WEB-value known.i2.result known.element-value-3.value known.element-value-3.is
+        ∙ enc_web_lut_eq known.i2.result (omega only (hi2, known.ranges-b2.b2)) in
+    let hc3 : known.element-value-4.value ≡ b64_enc_web_char_spec known.i3.result =
+        get_elem_to_get_or K_BASE64_WEB-value known.i3.result known.element-value-4.value known.element-value-4.is
+        ∙ enc_web_lut_eq known.i3.result (omega only hi3) in
+    let f = b64_enc_web_out_spec src0 in
+    let d0 = known.d.result in
+    let dst1 = set dst0 d0 known.element-value.value in
+    let dst2 = set dst1 (d0 + 1) known.element-value-2.value in
+    let dst3 = set dst2 (d0 + 2) known.element-value-3.value in
+    let hlen1 : length dst1 ≡ length dst0 = grind only (lengths) in
+    let hlen2 : length dst2 ≡ length dst0 = grind only (lengths) in
+    let hlen3 : length dst3 ≡ length dst0 = grind only (lengths) in
+    let hf0 : known.element-value.value ≡ f d0 = grind only (hc0, hi0, hb0, known.d.is) in
+    let hf1 : known.element-value-2.value ≡ f (d0 + 1) = grind only (hc1, hi1, hb0, hb1, known.d.is) in
+    let hf2 : known.element-value-3.value ≡ f (d0 + 2) = grind only (hc2, hi2, hb1, hb2, known.d.is) in
+    let hf3 : known.element-value-4.value ≡ f (d0 + 3) = grind only (hc3, hi3, hb2, known.d.is) in
+    let hprev0 : (j : ℕ) → j < d0 → get_or dst0 j 0 ≡ f j = λ j hj. inv.2 j (omega only (hj, known.d.is)) in
+    let hprev1 : (j : ℕ) → j < d0 + 1 → get_or dst1 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst0 f d0 known.element-value.value j (omega only (hlen0, known.requires, hg, known.d.is)) hj hf0 hprev0 in
+    let hprev2 : (j : ℕ) → j < d0 + 2 → get_or dst2 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst1 f (d0 + 1) known.element-value-2.value j (omega only (hlen1, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf1 hprev1 in
+    let hprev3 : (j : ℕ) → j < d0 + 3 → get_or dst3 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst2 f (d0 + 2) known.element-value-3.value j (omega only (hlen2, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf2 hprev2 in
+    (omega only (inv.0, hg, known.g.is),
+     grind only (hlen0, lengths),
+     λ i hi. get_or_set_step dst3 f (d0 + 3) known.element-value-4.value i (omega only (hlen3, hlen0, known.requires, hg, known.d.is)) (omega only (hi, known.d.is, known.g.is)) hf3 hprev3)
+
+pub b64_decode_blocks_base-returns-then-v0-ne0-clause-stop {𝓁} : b64_decode_blocks_base-returns-then-v0-ne0-clause-stop-goal {𝓁}
+b64_decode_blocks_base-returns-then-v0-ne0-clause-stop known _ =
+    let g0 = known.loop-g.g in
+    let src0 = known.args.src.now in
+    let s0 = get_or src0 (4 * g0) 0 in
+    let s1 = get_or src0 (4 * g0 + 1) 0 in
+    let s2 = get_or src0 (4 * g0 + 2) 0 in
+    let s3 = get_or src0 (4 * g0 + 3) 0 in
+    let hs0 : s0 ≡ known.element-src.value =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result known.element-src.value known.element-src.is) in
+    let hs1 : s1 ≡ known.element-src-2.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) known.element-src-2.value known.element-src-2.is) in
+    let hs2 : s2 ≡ known.element-src-3.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) known.element-src-3.value known.element-src-3.is) in
+    let hs3 : s3 ≡ known.element-src-4.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 3) known.element-src-4.value known.element-src-4.is) in
+    let hv0 : known.element-value.value ≡ b64_val_spec s0 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src.value known.element-value.value known.element-value.is
+        ∙ dec_std_lut_eq known.element-src.value known.ranges-src.value ∙ ap b64_val_spec (sym hs0) in
+    let hv1 : known.element-value-2.value ≡ b64_val_spec s1 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-2.value known.element-value-2.value known.element-value-2.is
+        ∙ dec_std_lut_eq known.element-src-2.value known.ranges-src-2.value ∙ ap b64_val_spec (sym hs1) in
+    let hv2 : known.element-value-3.value ≡ b64_val_spec s2 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-3.value known.element-value-3.value known.element-value-3.is
+        ∙ dec_std_lut_eq known.element-src-3.value known.ranges-src-3.value ∙ ap b64_val_spec (sym hs2) in
+    let hv3 : known.element-value-4.value ≡ b64_val_spec s3 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-4.value known.element-value-4.value known.element-value-4.is
+        ∙ dec_std_lut_eq known.element-src-4.value known.ranges-src-4.value ∙ ap b64_val_spec (sym hs3) in
+    let hor = b64_or_invalid4_exact (b64_val_spec s0) (b64_val_spec s1) (b64_val_spec s2) (b64_val_spec s3)
+        (b64_val_spec_range s0) (b64_val_spec_range s1) (b64_val_spec_range s2) (b64_val_spec_range s3) in
+    let hf : (ltb (b64_val_spec s0) 64 && ltb (b64_val_spec s1) 64 && ltb (b64_val_spec s2) 64 && ltb (b64_val_spec s3) 64) ≡ false =
+        sym hor ∙ grind only (known.if-v0-ne0.is, hv0, hv1, hv2, hv3) in
+    elim (or4_bad_witness (b64_val_spec s0) (b64_val_spec s1) (b64_val_spec s2) (b64_val_spec s3) hf)
+        [ inl b0 ↦ b64_all_valid_false_of src0 (4 * g0 + 4) (4 * g0) omega b0
+        | inr r1 ↦ elim r1
+            [ inl b1 ↦ b64_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 1) omega b1
+            | inr r2 ↦ elim r2
+                [ inl b2 ↦ b64_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 2) omega b2
+                | inr b3 ↦ b64_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 3) omega b3
+                ]
+            ]
+        ]
+
+pub b64_decode_blocks_base-loop-g-preserved {𝓁} : b64_decode_blocks_base-loop-g-preserved-goal {𝓁}
+b64_decode_blocks_base-loop-g-preserved known =
+    let inv = known.loop-g.invariant in
+    let hg = known.loop-g-test.is in
+    let g0 = known.loop-g.g in
+    let dst0 = known.loop-g.dst in
+    let src0 = known.args.src.now in
+    let hlen0 : length dst0 ≡ length known.args.dst.old = inv.1 in
+    let s0 = get_or src0 (4 * g0) 0 in
+    let s1 = get_or src0 (4 * g0 + 1) 0 in
+    let s2 = get_or src0 (4 * g0 + 2) 0 in
+    let s3 = get_or src0 (4 * g0 + 3) 0 in
+    let hs0 : s0 ≡ known.element-src.value =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result known.element-src.value known.element-src.is) in
+    let hs1 : s1 ≡ known.element-src-2.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) known.element-src-2.value known.element-src-2.is) in
+    let hs2 : s2 ≡ known.element-src-3.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) known.element-src-3.value known.element-src-3.is) in
+    let hs3 : s3 ≡ known.element-src-4.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 3) known.element-src-4.value known.element-src-4.is) in
+    let v0 = known.element-value.value in
+    let v1 = known.element-value-2.value in
+    let v2 = known.element-value-3.value in
+    let v3 = known.element-value-4.value in
+    let hv0 : v0 ≡ b64_val_spec s0 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src.value v0 known.element-value.is
+        ∙ dec_std_lut_eq known.element-src.value known.ranges-src.value ∙ ap b64_val_spec (sym hs0) in
+    let hv1 : v1 ≡ b64_val_spec s1 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-2.value v1 known.element-value-2.is
+        ∙ dec_std_lut_eq known.element-src-2.value known.ranges-src-2.value ∙ ap b64_val_spec (sym hs1) in
+    let hv2 : v2 ≡ b64_val_spec s2 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-3.value v2 known.element-value-3.is
+        ∙ dec_std_lut_eq known.element-src-3.value known.ranges-src-3.value ∙ ap b64_val_spec (sym hs2) in
+    let hv3 : v3 ≡ b64_val_spec s3 =
+        get_elem_to_get_or K_UNBASE64_STD-value known.element-src-4.value v3 known.element-value-4.is
+        ∙ dec_std_lut_eq known.element-src-4.value known.ranges-src-4.value ∙ ap b64_val_spec (sym hs3) in
+    let hor = b64_or_invalid4_exact (b64_val_spec s0) (b64_val_spec s1) (b64_val_spec s2) (b64_val_spec s3)
+        (b64_val_spec_range s0) (b64_val_spec_range s1) (b64_val_spec_range s2) (b64_val_spec_range s3) in
+    let hok : eqb (bit_and (bit_or (bit_or (b64_val_spec s0) (b64_val_spec s1)) (bit_or (b64_val_spec s2) (b64_val_spec s3))) 128) 0 ≡ true =
+        grind only (known.if-v0-ne0.is, hv0, hv1, hv2, hv3) in
+    let hlt0 : b64_val_spec s0 < 64 = grind only (hor, hok) in
+    let hlt1 : b64_val_spec s1 < 64 = grind only (hor, hok) in
+    let hlt2 : b64_val_spec s2 < 64 = grind only (hor, hok) in
+    let hlt3 : b64_val_spec s3 < 64 = grind only (hor, hok) in
+    let hv_step1 = b64_all_valid_step_at src0 (4 * g0) (4 * g0 + 1) omega inv.2 hlt0 in
+    let hv_step2 = b64_all_valid_step_at src0 (4 * g0 + 1) (4 * g0 + 2) omega hv_step1 hlt1 in
+    let hv_step3 = b64_all_valid_step_at src0 (4 * g0 + 2) (4 * g0 + 3) omega hv_step2 hlt2 in
+    let hv_step4 = b64_all_valid_step_at src0 (4 * g0 + 3) (4 * known.g.result) (omega only known.g.is) hv_step3 hlt3 in
+    let o0 = bit_or ((v0 * 4) % 256) (v1 / 16) in
+    let o1 = bit_or (((bit_and v1 15) * 16) % 256) (v2 / 4) in
+    let o2 = bit_or (((bit_and v2 3) * 64) % 256) v3 in
+    let f = b64_out_byte_spec src0 in
+    let d0 = known.d.result in
+    let hf0 : o0 ≡ f d0 = grind only (hv0, hv1, b64_pack0 (b64_val_spec s0) (b64_val_spec s1) hlt0 hlt1, known.d.is) in
+    let hf1 : o1 ≡ f (d0 + 1) = grind only (hv1, hv2, b64_pack1 (b64_val_spec s1) (b64_val_spec s2) hlt1 hlt2, known.d.is) in
+    let hf2 : o2 ≡ f (d0 + 2) = grind only (hv2, hv3, b64_pack2 (b64_val_spec s2) (b64_val_spec s3) hlt2 hlt3, known.d.is) in
+    let dst1 = set dst0 d0 o0 in
+    let dst2 = set dst1 (d0 + 1) o1 in
+    let hlen1 : length dst1 ≡ length dst0 = grind only (lengths) in
+    let hlen2 : length dst2 ≡ length dst0 = grind only (lengths) in
+    let hprev0 : (j : ℕ) → j < d0 → get_or dst0 j 0 ≡ f j = λ j hj. inv.3 j (omega only (hj, known.d.is)) in
+    let hprev1 : (j : ℕ) → j < d0 + 1 → get_or dst1 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst0 f d0 o0 j (omega only (hlen0, known.requires, hg, known.d.is)) hj hf0 hprev0 in
+    let hprev2 : (j : ℕ) → j < d0 + 2 → get_or dst2 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst1 f (d0 + 1) o1 j (omega only (hlen1, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf1 hprev1 in
+    (omega only (inv.0, hg, known.g.is),
+     grind only (hlen0, lengths),
+     hv_step4,
+     λ i hi. get_or_set_step dst2 f (d0 + 2) o2 i (omega only (hlen2, hlen0, known.requires, hg, known.d.is)) (omega only (hi, known.d.is, known.g.is)) hf2 hprev2)
+
+pub b64_decode_web_blocks_base-returns-then-v0-ne0-clause-stop {𝓁} : b64_decode_web_blocks_base-returns-then-v0-ne0-clause-stop-goal {𝓁}
+b64_decode_web_blocks_base-returns-then-v0-ne0-clause-stop known _ =
+    let g0 = known.loop-g.g in
+    let src0 = known.args.src.now in
+    let s0 = get_or src0 (4 * g0) 0 in
+    let s1 = get_or src0 (4 * g0 + 1) 0 in
+    let s2 = get_or src0 (4 * g0 + 2) 0 in
+    let s3 = get_or src0 (4 * g0 + 3) 0 in
+    let hs0 : s0 ≡ known.element-src.value =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result known.element-src.value known.element-src.is) in
+    let hs1 : s1 ≡ known.element-src-2.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) known.element-src-2.value known.element-src-2.is) in
+    let hs2 : s2 ≡ known.element-src-3.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) known.element-src-3.value known.element-src-3.is) in
+    let hs3 : s3 ≡ known.element-src-4.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 3) known.element-src-4.value known.element-src-4.is) in
+    let hv0 : known.element-value.value ≡ b64_web_val_spec s0 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src.value known.element-value.value known.element-value.is
+        ∙ dec_web_lut_eq known.element-src.value known.ranges-src.value ∙ ap b64_web_val_spec (sym hs0) in
+    let hv1 : known.element-value-2.value ≡ b64_web_val_spec s1 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-2.value known.element-value-2.value known.element-value-2.is
+        ∙ dec_web_lut_eq known.element-src-2.value known.ranges-src-2.value ∙ ap b64_web_val_spec (sym hs1) in
+    let hv2 : known.element-value-3.value ≡ b64_web_val_spec s2 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-3.value known.element-value-3.value known.element-value-3.is
+        ∙ dec_web_lut_eq known.element-src-3.value known.ranges-src-3.value ∙ ap b64_web_val_spec (sym hs2) in
+    let hv3 : known.element-value-4.value ≡ b64_web_val_spec s3 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-4.value known.element-value-4.value known.element-value-4.is
+        ∙ dec_web_lut_eq known.element-src-4.value known.ranges-src-4.value ∙ ap b64_web_val_spec (sym hs3) in
+    let hor = b64_or_invalid4_exact (b64_web_val_spec s0) (b64_web_val_spec s1) (b64_web_val_spec s2) (b64_web_val_spec s3)
+        (b64_web_val_spec_range s0) (b64_web_val_spec_range s1) (b64_web_val_spec_range s2) (b64_web_val_spec_range s3) in
+    let hf : (ltb (b64_web_val_spec s0) 64 && ltb (b64_web_val_spec s1) 64 && ltb (b64_web_val_spec s2) 64 && ltb (b64_web_val_spec s3) 64) ≡ false =
+        sym hor ∙ grind only (known.if-v0-ne0.is, hv0, hv1, hv2, hv3) in
+    elim (or4_bad_witness (b64_web_val_spec s0) (b64_web_val_spec s1) (b64_web_val_spec s2) (b64_web_val_spec s3) hf)
+        [ inl b0 ↦ b64_web_all_valid_false_of src0 (4 * g0 + 4) (4 * g0) omega b0
+        | inr r1 ↦ elim r1
+            [ inl b1 ↦ b64_web_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 1) omega b1
+            | inr r2 ↦ elim r2
+                [ inl b2 ↦ b64_web_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 2) omega b2
+                | inr b3 ↦ b64_web_all_valid_false_of src0 (4 * g0 + 4) (4 * g0 + 3) omega b3
+                ]
+            ]
+        ]
+
+pub b64_decode_web_blocks_base-loop-g-preserved {𝓁} : b64_decode_web_blocks_base-loop-g-preserved-goal {𝓁}
+b64_decode_web_blocks_base-loop-g-preserved known =
+    let inv = known.loop-g.invariant in
+    let hg = known.loop-g-test.is in
+    let g0 = known.loop-g.g in
+    let dst0 = known.loop-g.dst in
+    let src0 = known.args.src.now in
+    let hlen0 : length dst0 ≡ length known.args.dst.old = inv.1 in
+    let s0 = get_or src0 (4 * g0) 0 in
+    let s1 = get_or src0 (4 * g0 + 1) 0 in
+    let s2 = get_or src0 (4 * g0 + 2) 0 in
+    let s3 = get_or src0 (4 * g0 + 3) 0 in
+    let hs0 : s0 ≡ known.element-src.value =
+        ap (λ idx. get_or src0 idx 0) (sym known.s.is)
+        ∙ sym (get_elem_to_get_or src0 known.s.result known.element-src.value known.element-src.is) in
+    let hs1 : s1 ≡ known.element-src-2.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 1) known.element-src-2.value known.element-src-2.is) in
+    let hs2 : s2 ≡ known.element-src-3.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 2) known.element-src-3.value known.element-src-3.is) in
+    let hs3 : s3 ≡ known.element-src-4.value =
+        ap (λ idx. get_or src0 idx 0) (omega only known.s.is)
+        ∙ sym (get_elem_to_get_or src0 (known.s.result + 3) known.element-src-4.value known.element-src-4.is) in
+    let v0 = known.element-value.value in
+    let v1 = known.element-value-2.value in
+    let v2 = known.element-value-3.value in
+    let v3 = known.element-value-4.value in
+    let hv0 : v0 ≡ b64_web_val_spec s0 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src.value v0 known.element-value.is
+        ∙ dec_web_lut_eq known.element-src.value known.ranges-src.value ∙ ap b64_web_val_spec (sym hs0) in
+    let hv1 : v1 ≡ b64_web_val_spec s1 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-2.value v1 known.element-value-2.is
+        ∙ dec_web_lut_eq known.element-src-2.value known.ranges-src-2.value ∙ ap b64_web_val_spec (sym hs1) in
+    let hv2 : v2 ≡ b64_web_val_spec s2 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-3.value v2 known.element-value-3.is
+        ∙ dec_web_lut_eq known.element-src-3.value known.ranges-src-3.value ∙ ap b64_web_val_spec (sym hs2) in
+    let hv3 : v3 ≡ b64_web_val_spec s3 =
+        get_elem_to_get_or K_UNBASE64_WEB-value known.element-src-4.value v3 known.element-value-4.is
+        ∙ dec_web_lut_eq known.element-src-4.value known.ranges-src-4.value ∙ ap b64_web_val_spec (sym hs3) in
+    let hor = b64_or_invalid4_exact (b64_web_val_spec s0) (b64_web_val_spec s1) (b64_web_val_spec s2) (b64_web_val_spec s3)
+        (b64_web_val_spec_range s0) (b64_web_val_spec_range s1) (b64_web_val_spec_range s2) (b64_web_val_spec_range s3) in
+    let hok : eqb (bit_and (bit_or (bit_or (b64_web_val_spec s0) (b64_web_val_spec s1)) (bit_or (b64_web_val_spec s2) (b64_web_val_spec s3))) 128) 0 ≡ true =
+        grind only (known.if-v0-ne0.is, hv0, hv1, hv2, hv3) in
+    let hlt0 : b64_web_val_spec s0 < 64 = grind only (hor, hok) in
+    let hlt1 : b64_web_val_spec s1 < 64 = grind only (hor, hok) in
+    let hlt2 : b64_web_val_spec s2 < 64 = grind only (hor, hok) in
+    let hlt3 : b64_web_val_spec s3 < 64 = grind only (hor, hok) in
+    let hv_step1 = b64_web_all_valid_step_at src0 (4 * g0) (4 * g0 + 1) omega inv.2 hlt0 in
+    let hv_step2 = b64_web_all_valid_step_at src0 (4 * g0 + 1) (4 * g0 + 2) omega hv_step1 hlt1 in
+    let hv_step3 = b64_web_all_valid_step_at src0 (4 * g0 + 2) (4 * g0 + 3) omega hv_step2 hlt2 in
+    let hv_step4 = b64_web_all_valid_step_at src0 (4 * g0 + 3) (4 * known.g.result) (omega only known.g.is) hv_step3 hlt3 in
+    let o0 = bit_or ((v0 * 4) % 256) (v1 / 16) in
+    let o1 = bit_or (((bit_and v1 15) * 16) % 256) (v2 / 4) in
+    let o2 = bit_or (((bit_and v2 3) * 64) % 256) v3 in
+    let f = b64_web_out_byte_spec src0 in
+    let d0 = known.d.result in
+    let hf0 : o0 ≡ f d0 = grind only (hv0, hv1, b64_pack0 (b64_web_val_spec s0) (b64_web_val_spec s1) hlt0 hlt1, known.d.is) in
+    let hf1 : o1 ≡ f (d0 + 1) = grind only (hv1, hv2, b64_pack1 (b64_web_val_spec s1) (b64_web_val_spec s2) hlt1 hlt2, known.d.is) in
+    let hf2 : o2 ≡ f (d0 + 2) = grind only (hv2, hv3, b64_pack2 (b64_web_val_spec s2) (b64_web_val_spec s3) hlt2 hlt3, known.d.is) in
+    let dst1 = set dst0 d0 o0 in
+    let dst2 = set dst1 (d0 + 1) o1 in
+    let hlen1 : length dst1 ≡ length dst0 = grind only (lengths) in
+    let hlen2 : length dst2 ≡ length dst0 = grind only (lengths) in
+    let hprev0 : (j : ℕ) → j < d0 → get_or dst0 j 0 ≡ f j = λ j hj. inv.3 j (omega only (hj, known.d.is)) in
+    let hprev1 : (j : ℕ) → j < d0 + 1 → get_or dst1 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst0 f d0 o0 j (omega only (hlen0, known.requires, hg, known.d.is)) hj hf0 hprev0 in
+    let hprev2 : (j : ℕ) → j < d0 + 2 → get_or dst2 j 0 ≡ f j =
+        λ j hj. get_or_set_step dst1 f (d0 + 1) o1 j (omega only (hlen1, hlen0, known.requires, hg, known.d.is)) (omega only hj) hf1 hprev1 in
+    (omega only (inv.0, hg, known.g.is),
+     grind only (hlen0, lengths),
+     hv_step4,
+     λ i hi. get_or_set_step dst2 f (d0 + 2) o2 i (omega only (hlen2, hlen0, known.requires, hg, known.d.is)) (omega only (hi, known.d.is, known.g.is)) hf2 hprev2)

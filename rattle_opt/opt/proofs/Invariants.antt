@@ -1,0 +1,71 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.abseil_b64_base.specs use
+    b64_all_valid, b64_enc_out_spec, b64_enc_web_out_spec, b64_out_byte_spec,
+    b64_web_all_valid, b64_web_out_byte_spec
+from Rattle.abseil_b64_opt.crate.given use
+    b64_decode_blocks_opt-given, b64_decode_web_blocks_opt-given,
+    b64_encode_blocks_opt-given, b64_encode_web_blocks_opt-given
+from RattleGenerated.Prelude use length, true, ℕ, ◌*◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.List use get_or
+
+abbrev pub b64_encode_blocks_opt {𝓁} : b64_encode_blocks_opt-given {𝓁, _}
+b64_encode_blocks_opt = record {
+  simd = λ now.
+      (now.g ≤ now.blocks)
+      × (length now.dst.old ≡ length now.args.dst.old)
+      × ((i : ℕ) → i < 4 * now.g → get_or now.dst.old i 0 ≡ b64_enc_out_spec now.src.now i);
+  simd-measure = λ now. now.blocks - now.g;
+  tail = λ now.
+      (now.g ≤ now.blocks)
+      × (length now.dst.old ≡ length now.args.dst.old)
+      × ((i : ℕ) → i < 4 * now.g → get_or now.dst.old i 0 ≡ b64_enc_out_spec now.src.now i);
+  tail-measure = λ now. now.blocks - now.g;
+}
+
+abbrev pub b64_encode_web_blocks_opt {𝓁} : b64_encode_web_blocks_opt-given {𝓁, _}
+b64_encode_web_blocks_opt = record {
+  simd = λ now.
+      (now.g ≤ now.blocks)
+      × (length now.dst.old ≡ length now.args.dst.old)
+      × ((i : ℕ) → i < 4 * now.g → get_or now.dst.old i 0 ≡ b64_enc_web_out_spec now.src.now i);
+  simd-measure = λ now. now.blocks - now.g;
+  tail = λ now.
+      (now.g ≤ now.blocks)
+      × (length now.dst.old ≡ length now.args.dst.old)
+      × ((i : ℕ) → i < 4 * now.g → get_or now.dst.old i 0 ≡ b64_enc_web_out_spec now.src.now i);
+  tail-measure = λ now. now.blocks - now.g;
+}
+
+abbrev pub b64_decode_blocks_opt {𝓁} : b64_decode_blocks_opt-given {𝓁, _}
+b64_decode_blocks_opt = record {
+  simd = λ now.
+      (now.g ≤ now.blocks)
+      × (length now.dst.old ≡ length now.args.dst.old)
+      × (b64_all_valid now.src.now (4 * now.g) ≡ true)
+      × ((i : ℕ) → i < 3 * now.g → get_or now.dst.old i 0 ≡ b64_out_byte_spec now.src.now i);
+  simd-measure = λ now. now.blocks - now.g;
+  tail = λ now.
+      (now.g ≤ now.blocks)
+      × (length now.dst.old ≡ length now.args.dst.old)
+      × (b64_all_valid now.src.now (4 * now.g) ≡ true)
+      × ((i : ℕ) → i < 3 * now.g → get_or now.dst.old i 0 ≡ b64_out_byte_spec now.src.now i);
+  tail-measure = λ now. now.blocks - now.g;
+}
+
+abbrev pub b64_decode_web_blocks_opt {𝓁} : b64_decode_web_blocks_opt-given {𝓁, _}
+b64_decode_web_blocks_opt = record {
+  simd = λ now.
+      (now.g ≤ now.blocks)
+      × (length now.dst.old ≡ length now.args.dst.old)
+      × (b64_web_all_valid now.src.now (4 * now.g) ≡ true)
+      × ((i : ℕ) → i < 3 * now.g → get_or now.dst.old i 0 ≡ b64_web_out_byte_spec now.src.now i);
+  simd-measure = λ now. now.blocks - now.g;
+  tail = λ now.
+      (now.g ≤ now.blocks)
+      × (length now.dst.old ≡ length now.args.dst.old)
+      × (b64_web_all_valid now.src.now (4 * now.g) ≡ true)
+      × ((i : ℕ) → i < 3 * now.g → get_or now.dst.old i 0 ≡ b64_web_out_byte_spec now.src.now i);
+  tail-measure = λ now. now.blocks - now.g;
+}
